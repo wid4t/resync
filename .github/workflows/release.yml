@@ -121,6 +121,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           pattern: installers-*
@@ -131,10 +134,35 @@ jobs:
         run: |
           cd dist
           sha256sum *.deb *.rpm *.msi *.pkg > SHA256SUMS.txt
+      - name: Generate release notes from commits
+        env:
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          notes="$RUNNER_TEMP/release-notes.md"
+          previous=''
+          found_current=false
+          while IFS= read -r candidate; do
+            if [[ "$candidate" == "$TAG" ]]; then
+              found_current=true
+              continue
+            fi
+            if [[ "$found_current" == true ]] && git merge-base --is-ancestor "$candidate" "$TAG"; then
+              previous="$candidate"
+              break
+            fi
+          done < <(git tag --merged "$TAG" --list 'v[0-9]*' --sort=-version:refname)
+          if [[ -n "$previous" ]]; then
+            printf '## Changes since %s\n\n' "$previous" > "$notes"
+            git log --format='- %s' "$previous..$TAG" >> "$notes"
+          else
+            printf '## Changes\n\n' > "$notes"
+            git log --format='- %s' "$TAG" >> "$notes"
+          fi
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         shell: bash
-        run: gh release create "$TAG" dist/* --verify-tag --generate-notes
+        run: gh release create "$TAG" dist/* --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md"
