@@ -167,13 +167,11 @@ func newRootCommand() (*cobra.Command, error) {
 	toAgy.Flags().BoolVar(&agyInit, "init", false, "replace existing Antigravity CLI MCP servers instead of merging")
 	to.AddCommand(toAgy)
 
-	var all bool
-	to.Flags().BoolVar(&all, "all", false, "merge shared catalogs into Pi, OpenCode, Zed, and Antigravity CLI")
-	to.Args = cobra.NoArgs
-	to.RunE = func(cmd *cobra.Command, _ []string) error {
-		if !all {
-			return cmd.Help()
-		}
+	var all, allInit bool
+	to.Flags().BoolVar(&all, "all", false, "sync shared catalogs into Pi, OpenCode, Zed, and Antigravity CLI")
+	to.Flags().BoolVar(&allInit, "init", false, "use each destination's --init behavior with --all")
+	syncAll := func(cmd *cobra.Command, init bool) error {
+		piInit, openInit, targetZedInit, agyInit = init, init, init, init
 		var failures []error
 		for _, target := range []*cobra.Command{toPi, toOpenCode, toZed, toAgy} {
 			if err := target.RunE(cmd, nil); err != nil {
@@ -182,6 +180,22 @@ func newRootCommand() (*cobra.Command, error) {
 		}
 		return errors.Join(failures...)
 	}
+	to.Args = cobra.NoArgs
+	to.RunE = func(cmd *cobra.Command, _ []string) error {
+		if !all {
+			return cmd.Help()
+		}
+		return syncAll(cmd, allInit)
+	}
+	root.AddCommand(&cobra.Command{
+		Use: "auto", Short: "Import OpenCode then initialize every destination", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := fromOpenCode.RunE(cmd, nil); err != nil {
+				return fmt.Errorf("opencode import: %w", err)
+			}
+			return syncAll(cmd, true)
+		},
+	})
 	return root, nil
 }
 

@@ -148,6 +148,131 @@ func TestToAllMergesEveryDestination(t *testing.T) {
 	}
 }
 
+func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
+	home := isolatedHome(t)
+	sharedDir := filepath.Join(home, ".config", "resync")
+	if err := writeJSON(filepath.Join(sharedDir, "models.json"), Catalog{Version: 1, Providers: []Provider{{Name: "gateway", API: "openai-completions", BaseURL: "https://example.com/v1", Models: []Model{{ID: "model", ContextWindow: 128000}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(filepath.Join(sharedDir, "mcp.json"), MCPCatalog{Version: 1, Servers: []MCPServer{{Name: "tool", Config: json.RawMessage(`{"command":"npx"}`)}}}); err != nil {
+		t.Fatal(err)
+	}
+	piPath := filepath.Join(home, ".pi", "agent", "models.json")
+	openPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	zedPath := filepath.Join(home, "AppData", "Roaming", "Zed", "settings.json")
+	agyPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
+	for path, contents := range map[string]string{
+		piPath:   `{"providers":{"old":{}},"modelOverrides":{"old":{}}}`,
+		openPath: `{"providers":{"old":{}},"theme":"dark","mcp":{"servers":{"existing":{"type":"local","command":["old"]}}}}`,
+		zedPath:  `{"theme":"dark","language_models":{"openai_compatible":{"old":{}},"other":{"keep":true}},"context_servers":{"existing":{"command":"old"}}}`,
+		agyPath:  `{"mcpServers":{"old":{}},"otherSetting":true}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := run([]string{"to", "--all", "--init"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out.String(), "Synced") != 4 {
+		t.Fatalf("expected four destinations: %s", out.String())
+	}
+	for _, check := range []struct {
+		path   string
+		absent []string
+		kept   []string
+	}{
+		{piPath, []string{`"old"`, `"modelOverrides"`}, []string{`"gateway"`}},
+		{openPath, []string{`"old":`}, []string{`"gateway"`, `"theme": "dark"`, `"existing"`}},
+		{zedPath, []string{`"old":`}, []string{`"gateway"`, `"theme": "dark"`, `"existing"`, `"other"`}},
+		{agyPath, []string{`"old"`, `"otherSetting"`}, []string{`"tool"`}},
+	} {
+		data, err := os.ReadFile(check.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, value := range check.absent {
+			if strings.Contains(string(data), value) {
+				t.Fatalf("--all --init retained %s in %s: %s", value, check.path, data)
+			}
+		}
+		for _, value := range check.kept {
+			if !strings.Contains(string(data), value) {
+				t.Fatalf("--all --init dropped %s in %s: %s", value, check.path, data)
+			}
+		}
+	}
+}
+
+func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
+	home := isolatedHome(t)
+	openPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	if err := os.MkdirAll(filepath.Dir(openPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
+	if err := os.WriteFile(openPath, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	piPath := filepath.Join(home, ".pi", "agent", "models.json")
+	agyPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
+	for path, contents := range map[string]string{
+		piPath:  `{"providers":{"old":{}},"modelOverrides":{"old":{}}}`,
+		agyPath: `{"mcpServers":{"old":{}},"otherSetting":true}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := run([]string{"auto"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 4 {
+		t.Fatalf("auto did not import before syncing all destinations: %s", out.String())
+	}
+	catalog, err := readCatalog(filepath.Join(home, ".config", "resync", "models.json"))
+	if err != nil || len(catalog.Providers) != 1 || catalog.Providers[0].Name != "gateway" || catalog.Providers[0].Source != "opencode" {
+		t.Fatalf("auto did not import original provider: %+v, %v", catalog, err)
+	}
+	for _, path := range []string{piPath, openPath, filepath.Join(home, "AppData", "Roaming", "Zed", "settings.json"), agyPath} {
+		data, err := os.ReadFile(path)
+		if err != nil || !json.Valid(data) {
+			t.Fatalf("auto missing or invalid destination %s: %v", path, err)
+		}
+		if (path == piPath || path == agyPath) && (strings.Contains(string(data), `"old"`) || strings.Contains(string(data), `"modelOverrides"`) || strings.Contains(string(data), `"otherSetting"`)) {
+			t.Fatalf("auto did not initialize %s: %s", path, data)
+		}
+	}
+}
+
+func TestAutoStopsWhenImportFails(t *testing.T) {
+	home := isolatedHome(t)
+	piPath := filepath.Join(home, ".pi", "agent", "models.json")
+	if err := os.MkdirAll(filepath.Dir(piPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	original := []byte(`{"providers":{"keep":{}}}`)
+	if err := os.WriteFile(piPath, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := run([]string{"auto"}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "opencode import:") {
+		t.Fatalf("expected import error, got %v", err)
+	}
+	data, err := os.ReadFile(piPath)
+	if err != nil || string(data) != string(original) {
+		t.Fatalf("auto changed destination after failed import: %s, %v", data, err)
+	}
+}
+
 func TestToAllContinuesAfterDestinationFailure(t *testing.T) {
 	home := isolatedHome(t)
 	models := filepath.Join(home, ".config", "resync", "models.json")

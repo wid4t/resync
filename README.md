@@ -21,8 +21,10 @@ Code layout: `from/opencode` imports source settings; `shared` owns the tool-ind
 ```sh
 go build -o resync.exe .
 
+./resync.exe auto
 ./resync.exe from opencode
 ./resync.exe to --all
+./resync.exe to --all --init
 ./resync.exe to zed --init
 ./resync.exe to pi
 ./resync.exe to pi --init
@@ -43,7 +45,7 @@ flowchart TD
     S -->|to agy MCP only| A["Antigravity CLI mcp_config.json"]
 ```
 
-`to --all` merges the shared catalogs into Pi, OpenCode, Zed, and Antigravity CLI using each destination's default paths. It does not import sources or use `--init`; destination-specific path overrides and `--init` remain on individual commands. Every destination is attempted even if one fails; failures are returned with destination names. A failed run may leave earlier destinations updated, so inspect output before retrying.
+`auto` runs `from opencode` followed by `to --all --init` using default paths. If import fails, no destination sync starts. Init replaces Pi's models config and Antigravity CLI's entire MCP config; review those files before running `auto`. `to --all` merges the shared catalogs into Pi, OpenCode, Zed, and Antigravity CLI using each destination's default paths. `to --all --init` uses each destination's `--init` behavior: Pi replaces its models config, OpenCode replaces its providers, Zed replaces its two compatible model families, and Antigravity CLI replaces its entire MCP config. Pi, OpenCode, and Zed retain their existing MCP merge behavior; other settings remain subject to each destination's `--init` rules. Neither command imports sources. Destination-specific path overrides remain on individual commands. Every destination is attempted even if one fails; failures are returned with destination names. A failed run may leave earlier destinations updated, so inspect output before retrying.
 
 Default files on Windows:
 
