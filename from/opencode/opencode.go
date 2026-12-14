@@ -111,7 +111,7 @@ func Import(configPath, modelsPath, mcpPath string) error {
 		if id == "" || strings.ContainsAny(id, "/#") || p.Settings.BaseURL == "" || len(p.Models) == 0 {
 			return fmt.Errorf("OpenCode provider %q needs a valid id, baseURL and models", id)
 		}
-		name := "opencode-" + id
+		name := id
 		if seenProviders[name] {
 			return fmt.Errorf("duplicate provider name %q", name)
 		}

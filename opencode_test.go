@@ -14,7 +14,7 @@ func TestToOpenCodeInitAndMerge(t *testing.T) {
 	mcpPath := filepath.Join(dir, "shared", "mcp.json")
 	configPath := filepath.Join(dir, "opencode.jsonc")
 	models := Catalog{Version: 1, Providers: []Provider{
-		{Source: "zed", Name: "zed-openai-gateway", API: "openai-completions", BaseURL: "https://gateway.example/v1", APIKey: "$GATEWAY_API_KEY", Models: []Model{{ID: "coder", Name: "Coder", ContextWindow: 128000, MaxTokens: 16000, Input: []string{"text", "image"}}}},
+		{Source: "zed", Name: "gateway", API: "openai-completions", BaseURL: "https://gateway.example/v1", APIKey: "$GATEWAY_API_KEY", Models: []Model{{ID: "coder", Name: "Coder", ContextWindow: 128000, MaxTokens: 16000, Input: []string{"text", "image"}}}},
 		{Source: "other", Name: "responses", API: "openai-responses", BaseURL: "https://responses.example/v1", Models: []Model{{ID: "reasoner", Reasoning: true}}},
 		{Source: "other", Name: "anthropic-gateway", API: "anthropic-messages", BaseURL: "https://anthropic.example/v1", Models: []Model{{ID: "claude"}}},
 	}}
@@ -73,7 +73,7 @@ func TestToOpenCodeInitAndMerge(t *testing.T) {
 			Capabilities map[string]json.RawMessage `json:"capabilities"`
 		} `json:"models"`
 	}
-	if err := json.Unmarshal(config.Providers["zed-openai-gateway"], &provider); err != nil {
+	if err := json.Unmarshal(config.Providers["gateway"], &provider); err != nil {
 		t.Fatal(err)
 	}
 	if provider.Package != "@opencode/ai/providers/openai-compatible" || len(provider.Env) != 1 || provider.Env[0] != "GATEWAY_API_KEY" || provider.Settings["apiKey"] != "{env:GATEWAY_API_KEY}" || provider.Models["coder"].ModelID != "coder" || provider.Models["coder"].Limit["context"] != 128000 || provider.Models["coder"].Limit["output"] != 16000 {

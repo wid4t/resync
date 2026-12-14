@@ -61,6 +61,67 @@ func TestFromOpenCodeRejectsUnrelatedMCPNameCollision(t *testing.T) {
 	}
 }
 
+func TestFromOpenCodePreservesProviderNameAcrossExports(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "source.json")
+	models := filepath.Join(dir, "models.json")
+	if err := os.WriteFile(source, []byte(`{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"test":{"limit":{"context":128000}}}}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"from", "opencode", "--opencode-config", source, "--models", models}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := readCatalog(models)
+	if err != nil || len(catalog.Providers) != 1 || catalog.Providers[0].Name != "gateway" || catalog.Providers[0].Source != "opencode" {
+		t.Fatalf("import changed provider name or source: %+v, %v", catalog, err)
+	}
+	for _, destination := range []string{"pi", "opencode", "zed"} {
+		t.Run(destination, func(t *testing.T) {
+			output := filepath.Join(dir, destination+".json")
+			flag := map[string]string{"pi": "--pi-models", "opencode": "--opencode-config", "zed": "--settings"}[destination]
+			if err := run([]string{"to", destination, "--models", models, flag, output}, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var result struct {
+				Providers map[string]json.RawMessage `json:"providers"`
+				Models    struct {
+					OpenAI map[string]json.RawMessage `json:"openai_compatible"`
+				} `json:"language_models"`
+			}
+			if err := json.Unmarshal(data, &result); err != nil {
+				t.Fatal(err)
+			}
+			providers := result.Providers
+			if destination == "zed" {
+				providers = result.Models.OpenAI
+			}
+			if len(providers) != 1 || providers["gateway"] == nil {
+				t.Fatalf("%s changed provider name: %s", destination, data)
+			}
+		})
+	}
+}
+
+func TestFromOpenCodeRejectsProviderNameCollision(t *testing.T) {
+	dir := t.TempDir()
+	config := filepath.Join(dir, "opencode.json")
+	models := filepath.Join(dir, "models.json")
+	if err := os.WriteFile(config, []byte(`{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"test":{}}}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(models, Catalog{Version: 1, Providers: []Provider{{Source: "manual", Name: "gateway", API: "openai-completions", BaseURL: "https://keep.example", Models: []Model{{ID: "keep"}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	err := run([]string{"from", "opencode", "--opencode-config", config, "--models", models}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), `duplicate provider name "gateway"`) {
+		t.Fatalf("expected provider name collision, got %v", err)
+	}
+}
+
 func TestFromOpenCodeToZedInit(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "opencode.jsonc")
@@ -90,7 +151,7 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 	}
 	var imported Provider
 	for _, p := range catalog.Providers {
-		if p.Name == "opencode-gateway" {
+		if p.Name == "gateway" {
 			imported = p
 		}
 	}
@@ -158,7 +219,7 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 			} `json:"capabilities"`
 		} `json:"available_models"`
 	}
-	if err := json.Unmarshal(result.LanguageModels.OpenAI["opencode-gateway"], &provider); err != nil {
+	if err := json.Unmarshal(result.LanguageModels.OpenAI["gateway"], &provider); err != nil {
 		t.Fatal(err)
 	}
 	if len(provider.Models) != 1 || provider.Models[0].Name != "reasoner" || provider.Models[0].MaxTokens != 128000 || provider.Models[0].ReasoningEffort != "medium" || provider.Models[0].Capabilities.ChatCompletions == nil || *provider.Models[0].Capabilities.ChatCompletions || !provider.Models[0].Capabilities.Images {
@@ -169,7 +230,7 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 			Capabilities map[string]bool `json:"capabilities"`
 		} `json:"available_models"`
 	}
-	if err := json.Unmarshal(result.LanguageModels.OpenAI["opencode-gateway"], &openAIConfig); err != nil {
+	if err := json.Unmarshal(result.LanguageModels.OpenAI["gateway"], &openAIConfig); err != nil {
 		t.Fatal(err)
 	}
 	for _, field := range []string{"tools", "images", "parallel_tool_calls", "prompt_cache_key", "chat_completions", "interleaved_reasoning", "max_tokens_parameter"} {
