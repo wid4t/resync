@@ -3,7 +3,7 @@ name: Release installers
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
 
 permissions:
   contents: read
@@ -12,6 +12,7 @@ jobs:
   packages:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: linux
@@ -21,8 +22,8 @@ jobs:
           - os: windows
             arch: amd64
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: Validate release version
@@ -39,7 +40,7 @@ jobs:
         env:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
-          CGO_ENABLED: '0'
+          CGO_ENABLED: "0"
         shell: bash
         run: |
           mkdir -p build dist
@@ -79,8 +80,8 @@ jobs:
   macos:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: Validate release version
@@ -95,7 +96,7 @@ jobs:
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
       - name: Build universal macOS executable
         env:
-          CGO_ENABLED: '0'
+          CGO_ENABLED: "0"
         shell: bash
         run: |
           mkdir -p build stage/usr/local/bin stage/usr/local/share/doc/resync dist
