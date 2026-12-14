@@ -1,0 +1,15 @@
+name: resync
+arch: amd64
+platform: windows
+version: ${VERSION}
+maintainer: "${GITHUB_ACTOR} <${GITHUB_ACTOR_ID}+${GITHUB_ACTOR}@users.noreply.github.com>"
+description: Sync AI model and MCP configuration between tools
+license: MIT
+contents:
+  - src: ./build/resync.exe
+    dst: /Program Files/resync/resync.exe
+  - src: ./LICENSE
+    dst: /Program Files/resync/LICENSE
+msi:
+  manufacturer: resync contributors
+  install_dir: resync

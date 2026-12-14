@@ -1,0 +1,12 @@
+name: resync
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+maintainer: "${GITHUB_ACTOR} <${GITHUB_ACTOR_ID}+${GITHUB_ACTOR}@users.noreply.github.com>"
+description: Sync AI model and MCP configuration between tools
+license: MIT
+contents:
+  - src: ./build/resync
+    dst: /usr/bin/resync
+  - src: ./LICENSE
+    dst: /usr/share/doc/resync/LICENSE

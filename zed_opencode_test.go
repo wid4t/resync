@@ -1,0 +1,274 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestFromOpenCodeReplacesMatchingLegacyZedMCP(t *testing.T) {
+	dir := t.TempDir()
+	config := filepath.Join(dir, "opencode.json")
+	models := filepath.Join(dir, "models.json")
+	mcp := filepath.Join(dir, "mcp.json")
+	if err := os.WriteFile(config, []byte(`{"mcp":{"servers":{"figcraft":{"type":"local","command":["npx","figcraft"]}}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(mcp, MCPCatalog{Version: 1, Servers: []MCPServer{
+		{Source: "zed", Name: "figcraft", Config: json.RawMessage(`{"command":"old"}`)},
+		{Source: "zed", Name: "old-only", Config: json.RawMessage(`{"command":"keep"}`)},
+		{Source: "manual", Name: "manual", Config: json.RawMessage(`{"command":"manual"}`)},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := run([]string{"from", "opencode", "--opencode-config", config, "--models", models, "--mcp", mcp}, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		catalog, err := readMCPCatalog(mcp)
+		if err != nil || len(catalog.Servers) != 3 {
+			t.Fatalf("unexpected MCP servers after import: %+v, %v", catalog, err)
+		}
+		sources := map[string]string{}
+		for _, server := range catalog.Servers {
+			sources[server.Name] = server.Source
+			if server.Name == "figcraft" && !strings.Contains(string(server.Config), "figcraft") {
+				t.Fatalf("OpenCode server did not replace legacy entry: %+v", server)
+			}
+		}
+		if sources["figcraft"] != "opencode" || sources["old-only"] != "zed" || sources["manual"] != "manual" {
+			t.Fatalf("wrong MCP ownership after import: %+v", sources)
+		}
+	}
+}
+
+func TestFromOpenCodeRejectsUnrelatedMCPNameCollision(t *testing.T) {
+	dir := t.TempDir()
+	config := filepath.Join(dir, "opencode.json")
+	mcp := filepath.Join(dir, "mcp.json")
+	if err := os.WriteFile(config, []byte(`{"mcp":{"servers":{"figcraft":{"type":"local","command":["npx"]}}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(mcp, MCPCatalog{Version: 1, Servers: []MCPServer{{Source: "manual", Name: "figcraft", Config: json.RawMessage(`{"command":"keep"}`)}}}); err != nil {
+		t.Fatal(err)
+	}
+	err := run([]string{"from", "opencode", "--opencode-config", config, "--models", filepath.Join(dir, "models.json"), "--mcp", mcp}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), `duplicate or empty MCP server name "figcraft"`) {
+		t.Fatalf("expected conflicting MCP server error, got %v", err)
+	}
+}
+
+func TestFromOpenCodeToZedInit(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "opencode.jsonc")
+	modelsPath := filepath.Join(dir, "shared", "models.json")
+	mcpPath := filepath.Join(dir, "shared", "mcp.json")
+	settingsPath := filepath.Join(dir, "settings.json")
+	config := `{
+		// OpenCode V2 custom providers
+		"providers": {
+			"gateway": {"package":"@opencode/ai/providers/openai-compatible/responses", "settings":{"baseURL":"https://example.com/v1", "apiKey":"{env:TEST_GATEWAY_KEY}"}, "models":{"reasoner":{"modelID":"reasoner", "name":"Reasoner", "limit":{"context":128000,"output":8000}, "capabilities":{"input":["text","image"],"reasoning":{"supported":true}}}}},
+			"built-in": {"package":"@other/provider", "models":{}},
+		},
+		"mcp": {"servers":{"tool":{"type":"local","command":["npx","tool"],"environment":{"KEY":"{env:TEST_GATEWAY_KEY}"}}}},
+	}`
+	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(modelsPath, Catalog{Version: 1, Providers: []Provider{{Source: "other", Name: "keep", API: "anthropic-messages", BaseURL: "https://keep.example", Models: []Model{{ID: "keep", ContextWindow: 100, Input: []string{"text", "image"}}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"from", "opencode", "--opencode-config", configPath, "--models", modelsPath}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := readCatalog(modelsPath)
+	if err != nil || len(catalog.Providers) != 2 {
+		t.Fatalf("unexpected imported providers: %+v, %v", catalog, err)
+	}
+	var imported Provider
+	for _, p := range catalog.Providers {
+		if p.Name == "opencode-gateway" {
+			imported = p
+		}
+	}
+	if imported.API != "openai-responses" || imported.APIKey != "$TEST_GATEWAY_KEY" || len(imported.Models) != 1 || imported.Models[0].ContextWindow != 128000 {
+		t.Fatalf("OpenCode model mapping incorrect: %+v", imported)
+	}
+	if err := run([]string{"from", "opencode", "--opencode-config", configPath, "--models", modelsPath}, io.Discard); err != nil {
+		t.Fatalf("repeat import: %v", err)
+	}
+	mcp, err := readMCPCatalog(mcpPath)
+	if err != nil || len(mcp.Servers) != 1 || mcp.Servers[0].Name != "tool" || !strings.Contains(string(mcp.Servers[0].Config), "${TEST_GATEWAY_KEY}") {
+		t.Fatalf("OpenCode MCP mapping incorrect: %+v, %v", mcp, err)
+	}
+	oldSettings := `{"theme":"dark","language_models":{"anthropic_compatible":{"old":{"api_url":"https://old.example"}},"openai_compatible":{"old":{"api_url":"https://old.example"}},"other":{"keep":true}},"context_servers":{"existing":{"command":"true"}}}`
+	if err := os.WriteFile(settingsPath, []byte(oldSettings), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"to", "zed", "--init", "--models", modelsPath, "--settings", settingsPath}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Theme          string `json:"theme"`
+		LanguageModels struct {
+			Anthropic map[string]json.RawMessage `json:"anthropic_compatible"`
+			OpenAI    map[string]json.RawMessage `json:"openai_compatible"`
+			Other     json.RawMessage            `json:"other"`
+		} `json:"language_models"`
+		ContextServers map[string]json.RawMessage `json:"context_servers"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Theme != "dark" || len(result.LanguageModels.Anthropic) != 1 || len(result.LanguageModels.OpenAI) != 1 || result.LanguageModels.Other == nil || len(result.ContextServers) != 2 || result.ContextServers["tool"] == nil {
+		t.Fatalf("Zed --init did not preserve unrelated settings or merge MCP: %s", data)
+	}
+	var anthropicConfig struct {
+		Models []struct {
+			Capabilities map[string]bool `json:"capabilities"`
+		} `json:"available_models"`
+	}
+	if err := json.Unmarshal(result.LanguageModels.Anthropic["keep"], &anthropicConfig); err != nil {
+		t.Fatal(err)
+	}
+	if len(anthropicConfig.Models) != 1 || len(anthropicConfig.Models[0].Capabilities) != 3 || !anthropicConfig.Models[0].Capabilities["tools"] || !anthropicConfig.Models[0].Capabilities["images"] {
+		t.Fatalf("Zed Anthropic capabilities incomplete: %s", data)
+	}
+	if _, ok := anthropicConfig.Models[0].Capabilities["prompt_caching"]; !ok {
+		t.Fatalf("Zed Anthropic capabilities missing prompt_caching: %s", data)
+	}
+	if strings.Contains(string(data), "TEST_GATEWAY_KEY") && strings.Contains(string(data), `"apiKey"`) {
+		t.Fatalf("API key leaked into Zed settings: %s", data)
+	}
+	var provider struct {
+		Models []struct {
+			Name            string `json:"name"`
+			MaxTokens       int    `json:"max_tokens"`
+			ReasoningEffort string `json:"reasoning_effort"`
+			Capabilities    struct {
+				ChatCompletions *bool `json:"chat_completions"`
+				Images          bool  `json:"images"`
+			} `json:"capabilities"`
+		} `json:"available_models"`
+	}
+	if err := json.Unmarshal(result.LanguageModels.OpenAI["opencode-gateway"], &provider); err != nil {
+		t.Fatal(err)
+	}
+	if len(provider.Models) != 1 || provider.Models[0].Name != "reasoner" || provider.Models[0].MaxTokens != 128000 || provider.Models[0].ReasoningEffort != "medium" || provider.Models[0].Capabilities.ChatCompletions == nil || *provider.Models[0].Capabilities.ChatCompletions || !provider.Models[0].Capabilities.Images {
+		t.Fatalf("Zed Responses mapping incorrect: %+v", provider)
+	}
+	var openAIConfig struct {
+		Models []struct {
+			Capabilities map[string]bool `json:"capabilities"`
+		} `json:"available_models"`
+	}
+	if err := json.Unmarshal(result.LanguageModels.OpenAI["opencode-gateway"], &openAIConfig); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"tools", "images", "parallel_tool_calls", "prompt_cache_key", "chat_completions", "interleaved_reasoning", "max_tokens_parameter"} {
+		if _, ok := openAIConfig.Models[0].Capabilities[field]; !ok {
+			t.Fatalf("Zed OpenAI capabilities missing %q: %s", field, data)
+		}
+	}
+}
+
+func TestToZedSkipsDisabledMCPInBothModes(t *testing.T) {
+	for _, init := range []bool{false, true} {
+		label := "merge"
+		if init {
+			label = "init"
+		}
+		t.Run(label, func(t *testing.T) {
+			dir := t.TempDir()
+			models := filepath.Join(dir, "models.json")
+			mcp := filepath.Join(dir, "mcp.json")
+			settings := filepath.Join(dir, "settings.json")
+			if err := writeJSON(models, Catalog{Version: 1, Providers: []Provider{{Name: "new", API: "openai-completions", BaseURL: "https://new.example", Models: []Model{{ID: "model", ContextWindow: 12000}}}}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeJSON(mcp, MCPCatalog{Version: 1, Servers: []MCPServer{
+				{Name: "disabled", Config: json.RawMessage(`{"command":"disabled-tool","enabled":false}`)},
+				{Name: "also-disabled", Config: json.RawMessage(`{"command":"other-tool","disabled":true}`)},
+				{Name: "active", Config: json.RawMessage(`{"command":"active-tool"}`)},
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			original := `{"language_models":{"openai_compatible":{"old":{"api_url":"https://old.example"}}},"context_servers":{"disabled":{"command":"original-tool"},"existing":{"command":"existing-tool"}}}`
+			if err := os.WriteFile(settings, []byte(original), 0600); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"to", "zed", "--models", models, "--settings", settings}
+			if init {
+				args = append(args, "--init")
+			}
+			if err := run(args, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var result struct {
+				LanguageModels struct {
+					OpenAI map[string]json.RawMessage `json:"openai_compatible"`
+				} `json:"language_models"`
+				ContextServers map[string]json.RawMessage `json:"context_servers"`
+			}
+			if err := json.Unmarshal(data, &result); err != nil {
+				t.Fatal(err)
+			}
+			wantProviders := 2
+			if init {
+				wantProviders = 1
+			}
+			if len(result.LanguageModels.OpenAI) != wantProviders || result.LanguageModels.OpenAI["new"] == nil || len(result.ContextServers) != 3 || result.ContextServers["also-disabled"] != nil || !strings.Contains(string(result.ContextServers["disabled"]), "original-tool") || !strings.Contains(string(result.ContextServers["active"]), "active-tool") {
+				t.Fatalf("disabled server blocked sync or changed existing entry: %s", data)
+			}
+		})
+	}
+}
+
+func TestToZedMergeKeepsExistingCompatibleProviders(t *testing.T) {
+	dir := t.TempDir()
+	models := filepath.Join(dir, "models.json")
+	settings := filepath.Join(dir, "settings.json")
+	if err := writeJSON(models, Catalog{Version: 1, Providers: []Provider{{Name: "new", API: "openai-completions", BaseURL: "https://new.example", Models: []Model{{ID: "model", ContextWindow: 12000, Input: []string{"text", "image"}}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"language_models":{"openai_compatible":{"old":{"api_url":"https://old.example"}}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"to", "zed", "--models", models, "--settings", settings}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		LanguageModels struct {
+			OpenAI map[string]json.RawMessage `json:"openai_compatible"`
+		} `json:"language_models"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil || len(result.LanguageModels.OpenAI) != 2 {
+		t.Fatalf("merge dropped existing provider: %s, %v", data, err)
+	}
+	var mapped struct {
+		Models []struct {
+			Capabilities map[string]bool `json:"capabilities"`
+		} `json:"available_models"`
+	}
+	if err := json.Unmarshal(result.LanguageModels.OpenAI["new"], &mapped); err != nil {
+		t.Fatal(err)
+	}
+	if len(mapped.Models) != 1 || !mapped.Models[0].Capabilities["images"] || !mapped.Models[0].Capabilities["chat_completions"] || !mapped.Models[0].Capabilities["tools"] || len(mapped.Models[0].Capabilities) != 7 {
+		t.Fatalf("Zed Chat capabilities incomplete: %s", data)
+	}
+}
