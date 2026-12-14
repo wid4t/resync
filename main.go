@@ -49,6 +49,13 @@ func newRootCommand() (*cobra.Command, error) {
 	}
 	catalogPath := filepath.Join(home, ".config", "resync", "models.json")
 	root := &cobra.Command{Use: "resync", Short: "Sync AI models and MCP servers between tools", Version: version}
+	root.Flags().BoolP("version", "v", false, "print version")
+	root.AddCommand(&cobra.Command{
+		Use: "version", Short: "Print resync version", Args: cobra.NoArgs,
+		Run: func(cmd *cobra.Command, _ []string) {
+			fmt.Fprintf(cmd.OutOrStdout(), "resync version %s\n", version)
+		},
+	})
 	from := &cobra.Command{Use: "from", Short: "Import source configuration"}
 	to := &cobra.Command{Use: "to", Short: "Sync to a destination"}
 	root.AddCommand(from, to)

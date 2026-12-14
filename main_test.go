@@ -301,9 +301,14 @@ func TestUpdateCommandHelpAndVersion(t *testing.T) {
 	if err := run([]string{"update", "--help"}, &out); err != nil || !strings.Contains(out.String(), "--package") {
 		t.Fatalf("missing update package flag: %s, %v", out.String(), err)
 	}
-	out.Reset()
-	if err := run([]string{"--version"}, &out); err != nil || !strings.Contains(out.String(), version) {
-		t.Fatalf("missing build version: %s, %v", out.String(), err)
+	for _, args := range [][]string{{"--version"}, {"-v"}, {"version"}} {
+		out.Reset()
+		if err := run(args, &out); err != nil || out.String() != "resync version "+version+"\n" {
+			t.Fatalf("%v: unexpected build version: %s, %v", args, out.String(), err)
+		}
+	}
+	if err := run([]string{"version", "extra"}, io.Discard); err == nil {
+		t.Fatal("unexpected version argument accepted")
 	}
 }
 

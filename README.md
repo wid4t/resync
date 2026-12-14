@@ -25,7 +25,7 @@ go build -o resync.exe .
 
 ./resync.exe update
 resync update --package deb # Linux Debian/Ubuntu; use rpm for RPM-based systems
-./resync.exe --version
+./resync.exe --version # also: ./resync.exe -v or ./resync.exe version
 ./resync.exe auto
 ./resync.exe from opencode
 ./resync.exe to --all
