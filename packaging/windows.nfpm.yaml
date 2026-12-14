@@ -13,3 +13,5 @@ contents:
 msi:
   manufacturer: resync contributors
   install_dir: resync
+  file_versions:
+    /Program Files/resync/resync.exe: ""
