@@ -20,6 +20,8 @@ import (
 	tozed "resync/to/zed"
 )
 
+var version = "dev"
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "resync:", err)
@@ -46,7 +48,7 @@ func newRootCommand() (*cobra.Command, error) {
 		return nil, err
 	}
 	catalogPath := filepath.Join(home, ".config", "resync", "models.json")
-	root := &cobra.Command{Use: "resync", Short: "Sync AI models and MCP servers between tools"}
+	root := &cobra.Command{Use: "resync", Short: "Sync AI models and MCP servers between tools", Version: version}
 	from := &cobra.Command{Use: "from", Short: "Import source configuration"}
 	to := &cobra.Command{Use: "to", Short: "Sync to a destination"}
 	root.AddCommand(from, to)
@@ -187,6 +189,15 @@ func newRootCommand() (*cobra.Command, error) {
 		}
 		return syncAll(cmd, allInit)
 	}
+	var updateFormat string
+	update := &cobra.Command{
+		Use: "update", Short: "Download and verify latest CLI installer", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runUpdate(cmd.Context(), cmd.OutOrStdout(), version, updateFormat)
+		},
+	}
+	update.Flags().StringVar(&updateFormat, "package", "", "Linux installer format: deb or rpm")
+	root.AddCommand(update)
 	root.AddCommand(&cobra.Command{
 		Use: "auto", Short: "Import OpenCode then initialize every destination", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

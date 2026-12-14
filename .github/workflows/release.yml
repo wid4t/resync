@@ -45,9 +45,9 @@ jobs:
         run: |
           mkdir -p build dist
           if [[ "$GOOS" == windows ]]; then
-            go build -trimpath -o build/resync.exe .
+            go build -trimpath -ldflags "-X main.version=v$VERSION" -o build/resync.exe .
           else
-            go build -trimpath -o build/resync .
+            go build -trimpath -ldflags "-X main.version=v$VERSION" -o build/resync .
           fi
       - name: Install pinned nFPM
         shell: bash
@@ -100,8 +100,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p build stage/usr/local/bin stage/usr/local/share/doc/resync dist
-          GOOS=darwin GOARCH=amd64 go build -trimpath -o build/resync-amd64 .
-          GOOS=darwin GOARCH=arm64 go build -trimpath -o build/resync-arm64 .
+          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-X main.version=v$VERSION" -o build/resync-amd64 .
+          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-X main.version=v$VERSION" -o build/resync-arm64 .
           lipo -create -output stage/usr/local/bin/resync build/resync-amd64 build/resync-arm64
           chmod 755 stage/usr/local/bin/resync
           cp LICENSE stage/usr/local/share/doc/resync/LICENSE

@@ -296,6 +296,17 @@ func TestToAllContinuesAfterDestinationFailure(t *testing.T) {
 	}
 }
 
+func TestUpdateCommandHelpAndVersion(t *testing.T) {
+	var out bytes.Buffer
+	if err := run([]string{"update", "--help"}, &out); err != nil || !strings.Contains(out.String(), "--package") {
+		t.Fatalf("missing update package flag: %s, %v", out.String(), err)
+	}
+	out.Reset()
+	if err := run([]string{"--version"}, &out); err != nil || !strings.Contains(out.String(), version) {
+		t.Fatalf("missing build version: %s, %v", out.String(), err)
+	}
+}
+
 func TestCobraHelpAndArguments(t *testing.T) {
 	var out bytes.Buffer
 	if err := run([]string{"to", "agy", "--help"}, &out); err != nil {

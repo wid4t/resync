@@ -12,7 +12,9 @@ Tagged releases (`vMAJOR.MINOR.PATCH`) build and publish installable packages on
 - macOS Intel and Apple Silicon: universal `.pkg` installs `resync` at `/usr/local/bin/resync` and `LICENSE` at `/usr/local/share/doc/resync/LICENSE`.
 - Linux x86-64 and ARM64: `.deb` and `.rpm` install `resync` at `/usr/bin/resync` and `LICENSE` at `/usr/share/doc/resync/LICENSE`.
 
-Download the package for your OS and architecture from the release page. On Linux, install a downloaded package with `sudo apt install ./resync_1.2.3_linux_amd64.deb` or `sudo dnf install ./resync_1.2.3_linux_amd64.rpm` (adjust filename). On macOS, open the `.pkg` or run `sudo installer -pkg resync_1.2.3_macos_universal.pkg -target /`. On Windows, open the `.msi`. Verify downloads against the release's `SHA256SUMS.txt` before installation.
+`resync update` checks the latest stable release, downloads the matching installer to a private temporary directory, verifies it against that release's `SHA256SUMS.txt`, and prints the install command to run after resync exits. On Linux, specify `--package deb` or `--package rpm`; choose the package manager that originally installed your CLI. The command never runs an installer, elevates privileges, or replaces the executable itself. Installation may need administrator rights; if you run a locally copied binary, a system installer will not update that copy. Delete the downloaded package when finished. Published checksums detect download corruption but cannot prove the release publisher was not compromised; Windows MSI and macOS PKG are currently unsigned. Locally built binaries report version `dev`, so `update` cannot tell whether a downloaded release is newer. Release builds embed their version and skip downloads when already current or newer.
+
+Alternatively, download the package for your OS and architecture from the release page. On Linux, install a downloaded package with `sudo apt install ./resync_1.2.3_linux_amd64.deb` or `sudo dnf install ./resync_1.2.3_linux_amd64.rpm` (adjust filename). On macOS, open the `.pkg` or run `sudo installer -pkg resync_1.2.3_macos_universal.pkg -target /`. On Windows, open the `.msi`. Verify downloads against the release's `SHA256SUMS.txt` before installation.
 
 To publish, push a tag such as `v1.2.3`; `.github/workflows/release.yml` builds packages and creates the GitHub release. Its description lists commit subjects since the previous reachable, lower-version release tag; the first release lists all commit subjects. Tags must have three numeric version components; MSI versions must also fit Windows Installer limits (major/minor ≤ 255; patch ≤ 65535). Packages contain only executable and license, not user catalogs or credentials. Windows MSI and macOS PKG are unsigned; Windows SmartScreen and macOS Gatekeeper may warn or block installation until packages are signed (and the macOS package notarized).
 
@@ -21,6 +23,9 @@ Code layout: `from/opencode` imports source settings; `shared` owns the tool-ind
 ```sh
 go build -o resync.exe .
 
+./resync.exe update
+resync update --package deb # Linux Debian/Ubuntu; use rpm for RPM-based systems
+./resync.exe --version
 ./resync.exe auto
 ./resync.exe from opencode
 ./resync.exe to --all
