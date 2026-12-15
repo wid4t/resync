@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -105,6 +106,32 @@ func TestDownloadUpdateRejectsBadChecksum(t *testing.T) {
 	_, err := downloadUpdate(context.Background(), server.Client(), server.URL+"/latest", "v1.0.0", "linux", "amd64", "deb")
 	if err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") {
 		t.Fatalf("expected checksum mismatch, got %v", err)
+	}
+}
+
+func TestInstallWindowsUpdate(t *testing.T) {
+	result := updateResult{
+		version: "v2.0.0",
+		path:    `C:\Temp\resync update\resync_2.0.0_windows_amd64.msi`,
+		command: `msiexec /i "C:\Temp\resync update\resync_2.0.0_windows_amd64.msi"`,
+	}
+	var out strings.Builder
+	called := false
+	err := installWindowsUpdate(context.Background(), &out, result, func(_ context.Context, path string) error {
+		called = true
+		if path != result.path {
+			t.Errorf("wrong package path: %q", path)
+		}
+		return nil
+	})
+	if err != nil || !called || !strings.Contains(out.String(), "Installed v2.0.0") {
+		t.Fatalf("installer not invoked or success not reported: %q, %v", out.String(), err)
+	}
+	failed := errors.New("exit status 1603")
+	out.Reset()
+	err = installWindowsUpdate(context.Background(), &out, result, func(context.Context, string) error { return failed })
+	if !errors.Is(err, failed) || !strings.Contains(err.Error(), result.command) || strings.Contains(out.String(), "Installed v2.0.0.") {
+		t.Fatalf("installer failure not reported: %q, %v", out.String(), err)
 	}
 }
 

@@ -61,11 +61,11 @@ The shared catalogs are tool-independent JSON files. You can edit them manually 
 ## Update or build
 
 ```sh
-resync update                 # Download + verify latest installer; does not install it
-resync update --package deb   # Linux: choose deb or rpm to match your installation
+resync update                 # Windows: download, verify, and install latest MSI
+resync update --package deb   # Linux: download and verify deb (or choose rpm)
 ```
 
-`resync update` verifies the downloaded package against the release's `SHA256SUMS.txt` and prints the install command. It never runs an installer or replaces its own executable. Packages are available on [GitHub Releases](https://github.com/wid4t/resync/releases); check `SHA256SUMS.txt` before manual installation. Windows MSI and macOS PKG are currently unsigned, so your OS may warn or block installation. Checksums detect corruption, not a compromised publisher.
+`resync update` verifies the downloaded package against the release's `SHA256SUMS.txt`. On Windows, it then runs the MSI installer and waits for it to finish; administrator approval may be required. On macOS and Linux, it prints a manual install command. Packages are available on [GitHub Releases](https://github.com/wid4t/resync/releases). Windows MSI and macOS PKG are currently unsigned, so your OS may warn or block installation. Checksums detect corruption, not a compromised publisher. If you run a separate `resync.exe` from your current directory, installing the MSI does not replace that copy; verify the installed CLI from a new terminal.
 
 Build from source with Go 1.23:
 

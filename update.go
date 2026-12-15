@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -272,6 +273,24 @@ func runUpdate(ctx context.Context, out io.Writer, current, format string) error
 	if _, ok := versionParts(current); !ok {
 		fmt.Fprintf(out, "Current build %q has no release version; cannot determine whether this is an upgrade.\n", current)
 	}
-	fmt.Fprintf(out, "Verified %s package: %s\nAfter resync exits, install it with:\n%s\n", result.version, result.path, result.command)
+	fmt.Fprintf(out, "Verified %s package: %s\n", result.version, result.path)
+	if runtime.GOOS == "windows" {
+		return installWindowsUpdate(ctx, out, result, runMSI)
+	}
+	fmt.Fprintf(out, "After resync exits, install it with:\n%s\n", result.command)
+	return nil
+}
+
+func runMSI(ctx context.Context, path string) error {
+	cmd := exec.CommandContext(ctx, "msiexec.exe", "/i", path, "/passive", "/norestart")
+	return cmd.Run()
+}
+
+func installWindowsUpdate(ctx context.Context, out io.Writer, result updateResult, install func(context.Context, string) error) error {
+	fmt.Fprintf(out, "Installing %s via Windows Installer...\n", result.version)
+	if err := install(ctx, result.path); err != nil {
+		return fmt.Errorf("install %s: %w; package remains at %s; manual command: %s", result.version, err, result.path, result.command)
+	}
+	fmt.Fprintf(out, "Installed %s. Run 'resync -v' to verify the installed CLI.\n", result.version)
 	return nil
 }
