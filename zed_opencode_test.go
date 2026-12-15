@@ -296,6 +296,54 @@ func TestToZedSkipsDisabledMCPInBothModes(t *testing.T) {
 	}
 }
 
+func TestToZedStripsAnthropicURLVersionInBothModes(t *testing.T) {
+	for _, init := range []bool{false, true} {
+		name := "merge"
+		if init {
+			name = "init"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			models := filepath.Join(dir, "models.json")
+			settings := filepath.Join(dir, "settings.json")
+			if err := writeJSON(models, Catalog{Version: 1, Providers: []Provider{
+				{Name: "anthropic", API: "anthropic-messages", BaseURL: "https://api.anthropic.com/v1", Models: []Model{{ID: "claude", ContextWindow: 128000}}},
+				{Name: "commandcode-anthropic", API: "anthropic-messages", BaseURL: "https://api.commandcode.ai/provider/v1", Models: []Model{{ID: "claude", ContextWindow: 128000}}},
+				{Name: "gateway", API: "openai-completions", BaseURL: "https://gateway.example/v1", Models: []Model{{ID: "model", ContextWindow: 128000}}},
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"to", "zed", "--models", models, "--settings", settings}
+			if init {
+				args = append(args, "--init")
+			}
+			if err := run(args, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				LanguageModels struct {
+					Anthropic map[string]struct {
+						APIURL string `json:"api_url"`
+					} `json:"anthropic_compatible"`
+					OpenAI map[string]struct {
+						APIURL string `json:"api_url"`
+					} `json:"openai_compatible"`
+				} `json:"language_models"`
+			}
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.LanguageModels.Anthropic["anthropic"].APIURL != "https://api.anthropic.com" || got.LanguageModels.Anthropic["commandcode-anthropic"].APIURL != "https://api.commandcode.ai/provider" || got.LanguageModels.OpenAI["gateway"].APIURL != "https://gateway.example/v1" {
+				t.Fatalf("wrong Zed api_url: %s", data)
+			}
+		})
+	}
+}
+
 func TestToZedMergeKeepsExistingCompatibleProviders(t *testing.T) {
 	dir := t.TempDir()
 	models := filepath.Join(dir, "models.json")

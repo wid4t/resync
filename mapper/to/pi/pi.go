@@ -28,12 +28,16 @@ func Models(catalog shared.Catalog) (map[string]json.RawMessage, error) {
 				return nil, fmt.Errorf("provider %q contains model without id", p.Name)
 			}
 		}
+		baseURL := p.BaseURL
+		if p.API == "anthropic-messages" {
+			baseURL = strings.TrimSuffix(baseURL, "/v1")
+		}
 		payload, err := json.Marshal(struct {
 			BaseURL string         `json:"baseUrl"`
 			API     string         `json:"api"`
 			APIKey  string         `json:"apiKey,omitempty"`
 			Models  []shared.Model `json:"models"`
-		}{p.BaseURL, p.API, p.APIKey, p.Models})
+		}{baseURL, p.API, p.APIKey, p.Models})
 		if err != nil {
 			return nil, err
 		}

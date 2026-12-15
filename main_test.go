@@ -75,6 +75,48 @@ func TestToPiInitReplacesExistingConfig(t *testing.T) {
 	}
 }
 
+func TestToPiStripsAnthropicURLVersionInBothModes(t *testing.T) {
+	for _, init := range []bool{false, true} {
+		name := "merge"
+		if init {
+			name = "init"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			catalog := filepath.Join(dir, "models.json")
+			pi := filepath.Join(dir, "pi.json")
+			if err := writeJSON(catalog, Catalog{Version: 1, Providers: []Provider{
+				{Name: "commandcode-anthropic", API: "anthropic-messages", BaseURL: "https://api.commandcode.ai/provider/v1", Models: []Model{{ID: "claude"}}},
+				{Name: "gateway", API: "openai-completions", BaseURL: "https://gateway.example/v1", Models: []Model{{ID: "model"}}},
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"to", "pi", "--models", catalog, "--pi-models", pi}
+			if init {
+				args = append(args, "--init")
+			}
+			if err := run(args, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(pi)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Providers map[string]struct {
+					BaseURL string `json:"baseUrl"`
+				} `json:"providers"`
+			}
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Providers["commandcode-anthropic"].BaseURL != "https://api.commandcode.ai/provider" || got.Providers["gateway"].BaseURL != "https://gateway.example/v1" {
+				t.Fatalf("wrong Pi baseUrl: %s", data)
+			}
+		})
+	}
+}
+
 func TestToPiInitSkipsInvalidPreviousConfig(t *testing.T) {
 	dir := t.TempDir()
 	catalogPath := filepath.Join(dir, "catalog.json")
@@ -214,7 +256,7 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(openPath), 0700); err != nil {
 		t.Fatal(err)
 	}
-	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
+	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000}}}},"commandcode-anthropic":{"package":"@opencode/ai/providers/anthropic-compatible","settings":{"baseURL":"https://api.commandcode.ai/provider/v1"},"models":{"claude":{"limit":{"context":128000}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
 	if err := os.WriteFile(openPath, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -239,16 +281,34 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 		t.Fatalf("auto did not import before syncing all destinations: %s", out.String())
 	}
 	catalog, err := readCatalog(filepath.Join(home, ".config", "resync", "models.json"))
-	if err != nil || len(catalog.Providers) != 1 || catalog.Providers[0].Name != "gateway" || catalog.Providers[0].Source != "opencode" {
-		t.Fatalf("auto did not import original provider: %+v, %v", catalog, err)
+	if err != nil || len(catalog.Providers) != 2 {
+		t.Fatalf("auto did not import providers: %+v, %v", catalog, err)
 	}
-	for _, path := range []string{piPath, openPath, filepath.Join(home, "AppData", "Roaming", "Zed", "settings.json"), agyPath} {
+	for _, provider := range catalog.Providers {
+		if provider.Source != "opencode" {
+			t.Fatalf("auto lost provider source: %+v", provider)
+		}
+	}
+	zedPath := filepath.Join(home, "AppData", "Roaming", "Zed", "settings.json")
+	for _, path := range []string{piPath, openPath, zedPath, agyPath} {
 		data, err := os.ReadFile(path)
 		if err != nil || !json.Valid(data) {
 			t.Fatalf("auto missing or invalid destination %s: %v", path, err)
 		}
 		if (path == piPath || path == agyPath) && (strings.Contains(string(data), `"old"`) || strings.Contains(string(data), `"modelOverrides"`) || strings.Contains(string(data), `"otherSetting"`)) {
 			t.Fatalf("auto did not initialize %s: %s", path, data)
+		}
+		if path == zedPath {
+			var settings struct {
+				LanguageModels struct {
+					Anthropic map[string]struct {
+						APIURL string `json:"api_url"`
+					} `json:"anthropic_compatible"`
+				} `json:"language_models"`
+			}
+			if err := json.Unmarshal(data, &settings); err != nil || settings.LanguageModels.Anthropic["commandcode-anthropic"].APIURL != "https://api.commandcode.ai/provider" {
+				t.Fatalf("auto did not strip Anthropic /v1 from Zed: %s, %v", data, err)
+			}
 		}
 	}
 }
