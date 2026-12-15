@@ -38,7 +38,7 @@ func TestToOpenCodeInitAndMerge(t *testing.T) {
 	if err := os.WriteFile(configPath, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"to", "opencode", "--init", "--models", modelsPath, "--opencode-config", configPath}, io.Discard); err != nil {
+	if err := run([]string{"opencode", "--init", "--models", modelsPath, "--opencode-config", configPath}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(configPath)
@@ -102,7 +102,7 @@ func TestToOpenCodeInitAndMerge(t *testing.T) {
 	if local.Type != "local" || len(local.Command) != 3 || local.Command[0] != "npx" || local.Environment["TOKEN"] != "{env:TEST_TOKEN}" || !local.Disabled {
 		t.Fatalf("OpenCode local MCP mapping incorrect: %+v", local)
 	}
-	if err := run([]string{"to", "opencode", "--models", modelsPath, "--opencode-config", configPath}, io.Discard); err != nil {
+	if err := run([]string{"opencode", "--models", modelsPath, "--opencode-config", configPath}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	data, err = os.ReadFile(configPath)
@@ -121,7 +121,7 @@ func TestToOpenCodeWithoutInitPreservesOtherProviders(t *testing.T) {
 	if err := os.WriteFile(config, []byte(`{"providers":{"old":{"models":{"old":{}}}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"to", "opencode", "--models", models, "--mcp", filepath.Join(dir, "missing-mcp.json"), "--opencode-config", config}, io.Discard); err != nil {
+	if err := run([]string{"opencode", "--models", models, "--mcp", filepath.Join(dir, "missing-mcp.json"), "--opencode-config", config}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(config)

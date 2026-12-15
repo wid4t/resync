@@ -38,7 +38,7 @@ func TestMCPPiMerge(t *testing.T) {
 	if err := os.WriteFile(piMCP, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"to", "pi", "--init", "--models", models, "--pi-models", piModels, "--pi-mcp", piMCP}, io.Discard); err != nil {
+	if err := run([]string{"pi", "--init", "--models", models, "--pi-models", piModels, "--pi-mcp", piMCP}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(piMCP)

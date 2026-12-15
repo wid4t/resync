@@ -57,9 +57,6 @@ func newRootCommand() (*cobra.Command, error) {
 			fmt.Fprintf(cmd.OutOrStdout(), "resync version %s\n", version)
 		},
 	})
-	from := &cobra.Command{Use: "from", Short: "Import source configuration"}
-	to := &cobra.Command{Use: "to", Short: "Sync to a destination"}
-	root.AddCommand(from, to)
 
 	configDir, err := os.UserConfigDir()
 	if err != nil {
@@ -89,7 +86,7 @@ func newRootCommand() (*cobra.Command, error) {
 	toPi.Flags().StringVar(&piModelsTarget, "pi-models", filepath.Join(home, ".pi", "agent", "models.json"), "Pi models file")
 	toPi.Flags().StringVar(&piMCPTarget, "pi-mcp", filepath.Join(home, ".pi", "agent", "mcp.json"), "Pi MCP file")
 	toPi.Flags().BoolVar(&piInit, "init", false, "replace Pi models config instead of merging")
-	to.AddCommand(toPi)
+	root.AddCommand(toPi)
 
 	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
 	jsoncPath := filepath.Join(home, ".config", "opencode", "opencode.jsonc")
@@ -100,7 +97,7 @@ func newRootCommand() (*cobra.Command, error) {
 	}
 	var importOpenModels, importOpenMCP, importOpenConfig string
 	fromOpenCode := &cobra.Command{
-		Use: "opencode", Short: "Import OpenCode models and MCP servers", Args: cobra.NoArgs,
+		Use: "get", Short: "Import OpenCode models and MCP servers", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if importOpenMCP == "" {
 				importOpenMCP = filepath.Join(filepath.Dir(importOpenModels), "mcp.json")
@@ -115,7 +112,7 @@ func newRootCommand() (*cobra.Command, error) {
 	fromOpenCode.Flags().StringVar(&importOpenConfig, "opencode-config", configPath, "OpenCode global config file")
 	fromOpenCode.Flags().StringVar(&importOpenModels, "models", catalogPath, "shared model catalog file")
 	fromOpenCode.Flags().StringVar(&importOpenMCP, "mcp", "", "shared MCP catalog (defaults beside models)")
-	from.AddCommand(fromOpenCode)
+	root.AddCommand(fromOpenCode)
 
 	var openModels, openMCP, openConfig string
 	var openInit bool
@@ -136,7 +133,7 @@ func newRootCommand() (*cobra.Command, error) {
 	toOpenCode.Flags().StringVar(&openMCP, "mcp", "", "shared MCP catalog (defaults beside models)")
 	toOpenCode.Flags().StringVar(&openConfig, "opencode-config", configPath, "OpenCode global config file")
 	toOpenCode.Flags().BoolVar(&openInit, "init", false, "replace OpenCode provider entries instead of merging")
-	to.AddCommand(toOpenCode)
+	root.AddCommand(toOpenCode)
 
 	var targetZedModels, targetZedMCP, targetZedSettings string
 	var targetZedInit bool
@@ -157,7 +154,7 @@ func newRootCommand() (*cobra.Command, error) {
 	toZed.Flags().StringVar(&targetZedMCP, "mcp", "", "shared MCP catalog (defaults beside models)")
 	toZed.Flags().StringVar(&targetZedSettings, "settings", filepath.Join(configDir, "Zed", "settings.json"), "Zed settings file")
 	toZed.Flags().BoolVar(&targetZedInit, "init", false, "replace Zed compatible model families instead of merging")
-	to.AddCommand(toZed)
+	root.AddCommand(toZed)
 
 	var claudeModels, claudeMCP, claudeSettings, claudeMCPTarget, claudeProject string
 	var claudeInit bool
@@ -193,7 +190,7 @@ func newRootCommand() (*cobra.Command, error) {
 	toClaude.Flags().StringVar(&claudeProject, "claude-project", "", "project directory for disabled MCP servers (defaults to current Git root or directory)")
 
 	toClaude.Flags().BoolVar(&claudeInit, "init", false, "clear Claude Code settings model overrides before syncing; MCP servers still merge")
-	to.AddCommand(toClaude)
+	root.AddCommand(toClaude)
 
 	var agyMCP, agyTarget string
 	var agyInit bool
@@ -211,11 +208,11 @@ func newRootCommand() (*cobra.Command, error) {
 	toAgy.Flags().StringVar(&agyMCP, "mcp", filepath.Join(filepath.Dir(catalogPath), "mcp.json"), "shared MCP catalog file")
 	toAgy.Flags().StringVar(&agyTarget, "agy-mcp", filepath.Join(home, ".gemini", "config", "mcp_config.json"), "Antigravity CLI global MCP file")
 	toAgy.Flags().BoolVar(&agyInit, "init", false, "replace existing Antigravity CLI MCP servers instead of merging")
-	to.AddCommand(toAgy)
+	root.AddCommand(toAgy)
 
 	var all, allInit bool
-	to.Flags().BoolVar(&all, "all", false, "sync shared catalogs into Pi, OpenCode, Zed, and Antigravity CLI")
-	to.Flags().BoolVar(&allInit, "init", false, "use each destination's --init behavior with --all")
+	root.Flags().BoolVar(&all, "all", false, "sync shared catalogs into Pi, OpenCode, Zed, and Antigravity CLI")
+	root.Flags().BoolVar(&allInit, "init", false, "use each destination's --init behavior with --all")
 	syncAll := func(cmd *cobra.Command, init bool) error {
 		piInit, openInit, targetZedInit, agyInit = init, init, init, init
 		var failures []error
@@ -226,8 +223,8 @@ func newRootCommand() (*cobra.Command, error) {
 		}
 		return errors.Join(failures...)
 	}
-	to.Args = cobra.NoArgs
-	to.RunE = func(cmd *cobra.Command, _ []string) error {
+	root.Args = cobra.NoArgs
+	root.RunE = func(cmd *cobra.Command, _ []string) error {
 		if !all {
 			return cmd.Help()
 		}

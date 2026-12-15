@@ -55,7 +55,7 @@ func TestToPiInitReplacesExistingConfig(t *testing.T) {
 	if err := os.WriteFile(piPath, []byte(`{"$schema":"old","modelOverrides":{"old":{}},"providers":{"old":{"models":[{"id":"old-model"}]}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"to", "pi", "--init", "--models", catalogPath, "--pi-models", piPath}, io.Discard); err != nil {
+	if err := run([]string{"pi", "--init", "--models", catalogPath, "--pi-models", piPath}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(piPath)
@@ -91,7 +91,7 @@ func TestToPiStripsAnthropicURLVersionInBothModes(t *testing.T) {
 			}}); err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"to", "pi", "--models", catalog, "--pi-models", pi}
+			args := []string{"pi", "--models", catalog, "--pi-models", pi}
 			if init {
 				args = append(args, "--init")
 			}
@@ -171,7 +171,7 @@ func TestToAllMergesEveryDestination(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run([]string{"to", "--all"}, &out); err != nil {
+	if err := run([]string{"--all"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), "Synced") != 4 {
@@ -217,7 +217,7 @@ func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	if err := run([]string{"to", "--all", "--init"}, &out); err != nil {
+	if err := run([]string{"--all", "--init"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), "Synced") != 4 {
@@ -344,7 +344,7 @@ func TestToAllContinuesAfterDestinationFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	err := run([]string{"to", "--all"}, &out)
+	err := run([]string{"--all"}, &out)
 	if err == nil || !strings.Contains(err.Error(), "zed:") || !strings.Contains(err.Error(), "positive contextWindow") {
 		t.Fatalf("expected labeled Zed failure: %v", err)
 	}
@@ -374,16 +374,41 @@ func TestUpdateCommandHelpAndVersion(t *testing.T) {
 
 func TestCobraHelpAndArguments(t *testing.T) {
 	var out bytes.Buffer
-	if err := run([]string{"to", "agy", "--help"}, &out); err != nil {
+	if err := run([]string{"--help"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{"get", "pi", "opencode", "zed", "claude", "agy", "auto"} {
+		if !strings.Contains(out.String(), "  "+command+" ") {
+			t.Fatalf("missing root command %q in help: %s", command, out.String())
+		}
+	}
+	if !strings.Contains(out.String(), "--all") || !strings.Contains(out.String(), "--init") {
+		t.Fatalf("missing root flags in help: %s", out.String())
+	}
+	out.Reset()
+	if err := run([]string{"get", "--help"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "--opencode-config") || !strings.Contains(out.String(), "--models") {
+		t.Fatalf("missing get flags in help: %s", out.String())
+	}
+	out.Reset()
+	if err := run([]string{"agy", "--help"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "--agy-mcp") || !strings.Contains(out.String(), "--init") {
 		t.Fatalf("missing command flags in help: %s", out.String())
 	}
-	if err := run([]string{"to", "agy", "extra"}, io.Discard); err == nil {
+	if err := run([]string{"agy", "extra"}, io.Discard); err == nil {
 		t.Fatal("unexpected positional argument accepted")
 	}
-	if err := run([]string{"from", "zed"}, io.Discard); err == nil {
-		t.Fatal("removed from zed command accepted")
+	if err := run([]string{"to", "zed"}, io.Discard); err == nil {
+		t.Fatal("removed to command accepted")
+	}
+	if err := run([]string{"from", "opencode"}, io.Discard); err == nil {
+		t.Fatal("removed from command accepted")
+	}
+	if err := run([]string{"get", "extra"}, io.Discard); err == nil {
+		t.Fatal("unexpected get argument accepted")
 	}
 }

@@ -16,7 +16,7 @@ func Sync(modelsPath, mcpPath, configPath string, init bool) error {
 		return err
 	}
 	if len(catalog.Providers) == 0 {
-		return errors.New("shared catalog has no providers; run 'resync from opencode' first")
+		return errors.New("shared catalog has no providers; run 'resync get' first")
 	}
 	mcpCatalog, err := shared.ReadMCP(mcpPath)
 	if err != nil {

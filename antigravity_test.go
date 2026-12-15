@@ -30,7 +30,7 @@ func TestToAntigravityMergeAndInit(t *testing.T) {
 	if err := os.WriteFile(configPath, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"to", "agy", "--mcp", mcpPath, "--agy-mcp", configPath}, io.Discard); err != nil {
+	if err := run([]string{"agy", "--mcp", mcpPath, "--agy-mcp", configPath}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(configPath)
@@ -67,7 +67,7 @@ func TestToAntigravityMergeAndInit(t *testing.T) {
 	if remote.ServerURL != "https://example.com/mcp" || remote.Headers["Authorization"] != "Bearer ${TOKEN}" {
 		t.Fatalf("wrong remote MCP mapping: %+v", remote)
 	}
-	if err := run([]string{"to", "agy", "--init", "--mcp", mcpPath, "--agy-mcp", configPath}, io.Discard); err != nil {
+	if err := run([]string{"agy", "--init", "--mcp", mcpPath, "--agy-mcp", configPath}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	data, err = os.ReadFile(configPath)

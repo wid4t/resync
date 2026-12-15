@@ -25,7 +25,7 @@ func TestFromOpenCodeReplacesMatchingLegacyZedMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		if err := run([]string{"from", "opencode", "--opencode-config", config, "--models", models, "--mcp", mcp}, io.Discard); err != nil {
+		if err := run([]string{"get", "--opencode-config", config, "--models", models, "--mcp", mcp}, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 		catalog, err := readMCPCatalog(mcp)
@@ -55,7 +55,7 @@ func TestFromOpenCodeRejectsUnrelatedMCPNameCollision(t *testing.T) {
 	if err := writeJSON(mcp, MCPCatalog{Version: 1, Servers: []MCPServer{{Source: "manual", Name: "figcraft", Config: json.RawMessage(`{"command":"keep"}`)}}}); err != nil {
 		t.Fatal(err)
 	}
-	err := run([]string{"from", "opencode", "--opencode-config", config, "--models", filepath.Join(dir, "models.json"), "--mcp", mcp}, io.Discard)
+	err := run([]string{"get", "--opencode-config", config, "--models", filepath.Join(dir, "models.json"), "--mcp", mcp}, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), `duplicate or empty MCP server name "figcraft"`) {
 		t.Fatalf("expected conflicting MCP server error, got %v", err)
 	}
@@ -68,7 +68,7 @@ func TestFromOpenCodePreservesProviderNameAcrossExports(t *testing.T) {
 	if err := os.WriteFile(source, []byte(`{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"test":{"limit":{"context":128000}}}}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"from", "opencode", "--opencode-config", source, "--models", models}, io.Discard); err != nil {
+	if err := run([]string{"get", "--opencode-config", source, "--models", models}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	catalog, err := readCatalog(models)
@@ -79,7 +79,7 @@ func TestFromOpenCodePreservesProviderNameAcrossExports(t *testing.T) {
 		t.Run(destination, func(t *testing.T) {
 			output := filepath.Join(dir, destination+".json")
 			flag := map[string]string{"pi": "--pi-models", "opencode": "--opencode-config", "zed": "--settings"}[destination]
-			if err := run([]string{"to", destination, "--models", models, flag, output}, io.Discard); err != nil {
+			if err := run([]string{destination, "--models", models, flag, output}, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(output)
@@ -116,7 +116,7 @@ func TestFromOpenCodeRejectsProviderNameCollision(t *testing.T) {
 	if err := writeJSON(models, Catalog{Version: 1, Providers: []Provider{{Source: "manual", Name: "gateway", API: "openai-completions", BaseURL: "https://keep.example", Models: []Model{{ID: "keep"}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	err := run([]string{"from", "opencode", "--opencode-config", config, "--models", models}, io.Discard)
+	err := run([]string{"get", "--opencode-config", config, "--models", models}, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), `duplicate provider name "gateway"`) {
 		t.Fatalf("expected provider name collision, got %v", err)
 	}
@@ -142,7 +142,7 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 	if err := writeJSON(modelsPath, Catalog{Version: 1, Providers: []Provider{{Source: "other", Name: "keep", API: "anthropic-messages", BaseURL: "https://keep.example", Models: []Model{{ID: "keep", ContextWindow: 100, Input: []string{"text", "image"}}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"from", "opencode", "--opencode-config", configPath, "--models", modelsPath}, io.Discard); err != nil {
+	if err := run([]string{"get", "--opencode-config", configPath, "--models", modelsPath}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	catalog, err := readCatalog(modelsPath)
@@ -158,7 +158,7 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 	if imported.API != "openai-responses" || imported.APIKey != "$TEST_GATEWAY_KEY" || len(imported.Models) != 1 || imported.Models[0].ContextWindow != 128000 {
 		t.Fatalf("OpenCode model mapping incorrect: %+v", imported)
 	}
-	if err := run([]string{"from", "opencode", "--opencode-config", configPath, "--models", modelsPath}, io.Discard); err != nil {
+	if err := run([]string{"get", "--opencode-config", configPath, "--models", modelsPath}, io.Discard); err != nil {
 		t.Fatalf("repeat import: %v", err)
 	}
 	mcp, err := readMCPCatalog(mcpPath)
@@ -169,7 +169,7 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 	if err := os.WriteFile(settingsPath, []byte(oldSettings), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"to", "zed", "--init", "--models", modelsPath, "--settings", settingsPath}, io.Discard); err != nil {
+	if err := run([]string{"zed", "--init", "--models", modelsPath, "--settings", settingsPath}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(settingsPath)
@@ -265,7 +265,7 @@ func TestToZedSkipsDisabledMCPInBothModes(t *testing.T) {
 			if err := os.WriteFile(settings, []byte(original), 0600); err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"to", "zed", "--models", models, "--settings", settings}
+			args := []string{"zed", "--models", models, "--settings", settings}
 			if init {
 				args = append(args, "--init")
 			}
@@ -313,7 +313,7 @@ func TestToZedStripsAnthropicURLVersionInBothModes(t *testing.T) {
 			}}); err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"to", "zed", "--models", models, "--settings", settings}
+			args := []string{"zed", "--models", models, "--settings", settings}
 			if init {
 				args = append(args, "--init")
 			}
@@ -354,7 +354,7 @@ func TestToZedMergeKeepsExistingCompatibleProviders(t *testing.T) {
 	if err := os.WriteFile(settings, []byte(`{"language_models":{"openai_compatible":{"old":{"api_url":"https://old.example"}}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"to", "zed", "--models", models, "--settings", settings}, io.Discard); err != nil {
+	if err := run([]string{"zed", "--models", models, "--settings", settings}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(settings)

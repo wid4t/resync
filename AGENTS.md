@@ -6,12 +6,12 @@
 - `from/opencode` imports supported OpenCode providers and MCP servers into the tool-independent `models.json` and `mcp.json` catalogs.
 - `shared` defines catalog formats and JSON/JSONC file helpers. Keep source-specific fields out of the shared model schema unless all destinations need them.
 - `mapper/to/<destination>` translates catalog entries; `to/<destination>` reads, merges, and writes destination files.
-- `from zed` was removed. Do not reintroduce it when changing `to zed`.
+- The former `from zed` command was removed. Do not reintroduce it when changing `resync zed`.
 
 ## Sync behavior
 
-- Default `to` commands merge. Change or remove unrelated destination settings only when the requested `--init` behavior explicitly requires it.
-- `to --all` attempts Pi, OpenCode, Zed, and Antigravity CLI in merge mode; report destination-specific failures and continue with later destinations.
+- Destination commands merge by default. Change or remove unrelated destination settings only when the requested `--init` behavior explicitly requires it.
+- `resync --all` attempts Pi, OpenCode, Zed, and Antigravity CLI in merge mode; report destination-specific failures and continue with later destinations.
 - Keep provider and MCP source ownership when importing. OpenCode may replace a same-name legacy Zed-sourced MCP entry; reject collisions with other sources.
 - Zed API keys belong in the keychain or environment, not `settings.json`. Do not copy shared API keys into Zed output.
 - When emitting Zed `capabilities`, include every required field for that provider family. Skip disabled MCP servers if the destination cannot represent their disabled state; never activate them silently.

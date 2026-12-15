@@ -121,7 +121,7 @@ func TestToClaudeMergeAndInit(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"to", "claude", "--models", models, "--mcp", mcp, "--claude-settings", settings, "--claude-mcp", user, "--claude-project", dir}
+			args := []string{"claude", "--models", models, "--mcp", mcp, "--claude-settings", settings, "--claude-mcp", user, "--claude-project", dir}
 			if init {
 				args = append(args, "--init")
 			}
@@ -185,7 +185,7 @@ func TestToClaudeDisabledMCPStaysProjectLocal(t *testing.T) {
 	if err := writeJSON(mcp, MCPCatalog{Version: 1, Servers: []MCPServer{{Name: "off", Config: json.RawMessage(`{"url":"https://example.com/mcp","enabled":false}`)}}}); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"to", "claude", "--models", models, "--mcp", mcp, "--claude-settings", settings, "--claude-mcp", user, "--claude-project", dir}
+	args := []string{"claude", "--models", models, "--mcp", mcp, "--claude-settings", settings, "--claude-mcp", user, "--claude-project", dir}
 	for range 2 {
 		if _, err := runClaude(args, "1\n\n\n\n\n"); err != nil {
 			t.Fatal(err)
@@ -227,7 +227,7 @@ func TestToClaudeIndependentModelSlots(t *testing.T) {
 			if err := os.WriteFile(settings, []byte(`{"model":"old","theme":"dark","env":{"ANTHROPIC_DEFAULT_SONNET_MODEL":"previous-sonnet","ANTHROPIC_DEFAULT_HAIKU_MODEL":"previous-haiku","OTHER":"keep"}}`), 0600); err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"to", "claude", "--models", models, "--claude-settings", settings}
+			args := []string{"claude", "--models", models, "--claude-settings", settings}
 			if init {
 				args = append(args, "--init")
 			}
@@ -272,7 +272,7 @@ func TestToClaudeInteractiveProviderAndEligibleModels(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	output, err := runClaude([]string{"to", "claude", "--models", models, "--claude-settings", settings}, "3\n2\n1\n2\n1\n\n\n")
+	output, err := runClaude([]string{"claude", "--models", models, "--claude-settings", settings}, "3\n2\n1\n2\n1\n\n\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestToClaudeInvalidSlotDoesNotWrite(t *testing.T) {
 	if err := writeJSON(models, Catalog{Version: 1, Providers: []Provider{{Name: "gateway", API: "anthropic-messages", BaseURL: "https://gateway.example", Models: []Model{{ID: "valid"}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runClaude([]string{"to", "claude", "--models", models, "--claude-settings", settings}, "0\n1\n99\n"); err == nil || !strings.Contains(err.Error(), "input ended") {
+	if _, err := runClaude([]string{"claude", "--models", models, "--claude-settings", settings}, "0\n1\n99\n"); err == nil || !strings.Contains(err.Error(), "input ended") {
 		t.Fatalf("expected slot error, got %v", err)
 	}
 	if _, err := os.Stat(settings); !os.IsNotExist(err) {
@@ -320,7 +320,7 @@ func TestToClaudeAmbiguityDoesNotWrite(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runClaude([]string{"to", "claude", "--models", models, "--claude-settings", settings}, ""); err == nil || !strings.Contains(err.Error(), "input ended") {
+	if _, err := runClaude([]string{"claude", "--models", models, "--claude-settings", settings}, ""); err == nil || !strings.Contains(err.Error(), "input ended") {
 		t.Fatalf("expected selection error, got %v", err)
 	}
 	if _, err := os.Stat(settings); !os.IsNotExist(err) {

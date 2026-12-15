@@ -16,7 +16,7 @@ func Sync(mcpPath, configPath string, init bool) error {
 		return err
 	}
 	if len(catalog.Servers) == 0 {
-		return errors.New("shared MCP catalog has no servers; run 'resync from opencode' first")
+		return errors.New("shared MCP catalog has no servers; run 'resync get' first")
 	}
 	mapped, warnings, err := mapper.MCP(catalog)
 	if err != nil {
