@@ -15,12 +15,13 @@ import (
 
 	"resync/shared"
 	"resync/to/antigravity"
+	"resync/to/claude"
 	"resync/to/opencode"
 	"resync/to/pi"
 	tozed "resync/to/zed"
 )
 
-var version = "v0.1.3"
+var version = "v0.1.4"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -158,6 +159,42 @@ func newRootCommand() (*cobra.Command, error) {
 	toZed.Flags().BoolVar(&targetZedInit, "init", false, "replace Zed compatible model families instead of merging")
 	to.AddCommand(toZed)
 
+	var claudeModels, claudeMCP, claudeSettings, claudeMCPTarget, claudeProject string
+	var claudeInit bool
+	toClaude := &cobra.Command{
+		Use: "claude", Short: "Sync Claude Code model slots and MCP servers", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			catalog, err := shared.ReadModels(claudeModels)
+			if err != nil {
+				return err
+			}
+			provider, selected, err := claude.SelectModels(catalog, cmd.InOrStdin(), cmd.OutOrStdout(), claudeInit)
+			if err != nil {
+				return err
+			}
+			if claudeMCP == "" {
+				claudeMCP = filepath.Join(filepath.Dir(claudeModels), "mcp.json")
+			}
+			projectPath, err := claudeProjectPath(claudeProject)
+			if err != nil {
+				return err
+			}
+			if err := claude.Sync(claudeModels, claudeMCP, claudeSettings, claudeMCPTarget, projectPath, provider, selected, claudeInit); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Synced Claude Code model slots into", claudeSettings, "; checked MCP catalog for", claudeMCPTarget, "(disabled MCP scoped to", projectPath+")")
+			return nil
+		},
+	}
+	toClaude.Flags().StringVar(&claudeModels, "models", catalogPath, "shared model catalog file")
+	toClaude.Flags().StringVar(&claudeMCP, "mcp", "", "shared MCP catalog (defaults beside models)")
+	toClaude.Flags().StringVar(&claudeSettings, "claude-settings", filepath.Join(home, ".claude", "settings.json"), "Claude Code user settings file")
+	toClaude.Flags().StringVar(&claudeMCPTarget, "claude-mcp", filepath.Join(home, ".claude.json"), "Claude Code user MCP file")
+	toClaude.Flags().StringVar(&claudeProject, "claude-project", "", "project directory for disabled MCP servers (defaults to current Git root or directory)")
+
+	toClaude.Flags().BoolVar(&claudeInit, "init", false, "clear Claude Code settings model overrides before syncing; MCP servers still merge")
+	to.AddCommand(toClaude)
+
 	var agyMCP, agyTarget string
 	var agyInit bool
 	toAgy := &cobra.Command{
@@ -215,6 +252,37 @@ func newRootCommand() (*cobra.Command, error) {
 		},
 	})
 	return root, nil
+}
+
+func claudeProjectPath(dir string) (string, error) {
+	var err error
+	if dir == "" {
+		dir, err = os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		for current := dir; ; current = filepath.Dir(current) {
+			if _, err := os.Stat(filepath.Join(current, ".git")); err == nil {
+				dir = current
+				break
+			}
+			if parent := filepath.Dir(current); parent == current {
+				break
+			}
+		}
+	}
+	path, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("Claude Code project directory: %w", err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("Claude Code project path %q is not a directory", path)
+	}
+	return filepath.ToSlash(path), nil
 }
 
 func warnMissingAPIKeys(path, destination string, out io.Writer) error {
