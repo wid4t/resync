@@ -83,10 +83,14 @@ func Models(catalog shared.Catalog) (map[string]json.RawMessage, map[string]json
 			}
 			models = append(models, model)
 		}
+		apiURL := p.BaseURL
+		if p.API == "anthropic-messages" && strings.Contains(strings.ToLower(apiURL), "anthropic") {
+			apiURL = strings.TrimSuffix(strings.TrimRight(apiURL, "/"), "/v1")
+		}
 		payload, err := json.Marshal(struct {
 			APIURL string           `json:"api_url"`
 			Models []map[string]any `json:"available_models"`
-		}{p.BaseURL, models})
+		}{apiURL, models})
 		if err != nil {
 			return nil, nil, nil, err
 		}
