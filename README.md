@@ -8,9 +8,9 @@ Licensed under the [MIT License](LICENSE). Third-party dependencies retain their
 
 Tagged releases (`vMAJOR.MINOR.PATCH`) build and publish installable packages on GitHub Releases:
 
-- Windows x86-64: `.msi` installs `resync.exe` and `LICENSE` under `C:\Program Files\resync\`. The installer does **not** add `resync` to `PATH`; run it by full path or add that directory to `PATH` yourself.
-- macOS Intel and Apple Silicon: universal `.pkg` installs `resync` at `/usr/local/bin/resync` and `LICENSE` at `/usr/local/share/doc/resync/LICENSE`.
-- Linux x86-64 and ARM64: `.deb` and `.rpm` install `resync` at `/usr/bin/resync` and `LICENSE` at `/usr/share/doc/resync/LICENSE`.
+- Windows x86-64: `.msi` installs `resync.exe` and `LICENSE` under `C:\Program Files\resync\` by default. New installers add their chosen install folder to machine `PATH` and remove that entry on uninstall. Open a new terminal after installing; terminals already open retain their old `PATH`. Older installers did not add `PATH` automatically.
+- macOS Intel and Apple Silicon: universal `.pkg` installs `resync` at `/usr/local/bin/resync` and `LICENSE` at `/usr/local/share/doc/resync/LICENSE`. Ensure `/usr/local/bin` is on your shell's `PATH` if you customize it.
+- Linux x86-64 and ARM64: `.deb` and `.rpm` install `resync` at `/usr/bin/resync` and `LICENSE` at `/usr/share/doc/resync/LICENSE`. Ensure `/usr/bin` is on your shell's `PATH` if you customize it.
 
 `resync update` checks the latest stable release, downloads the matching installer to a private temporary directory, verifies it against that release's `SHA256SUMS.txt`, and prints the install command to run after resync exits. On Linux, specify `--package deb` or `--package rpm`; choose the package manager that originally installed your CLI. The command never runs an installer, elevates privileges, or replaces the executable itself. Installation may need administrator rights; if you run a locally copied binary, a system installer will not update that copy. Delete the downloaded package when finished. Published checksums detect download corruption but cannot prove the release publisher was not compromised; Windows MSI and macOS PKG are currently unsigned. Source builds default to `v0.1.1` unless overridden at build time; update this default for new releases to avoid reporting a stale version. Release builds embed their release tag and skip downloads when already current or newer.
 

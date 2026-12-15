@@ -10,6 +10,8 @@ contents:
     dst: /Program Files/resync/resync.exe
   - src: ./LICENSE
     dst: /Program Files/resync/LICENSE
+# Release workflow adds an MSI-owned PATH Environment row after nFPM packaging.
+# Keep executable under INSTALLFOLDER so custom install locations work.
 msi:
   manufacturer: resync contributors
   install_dir: resync

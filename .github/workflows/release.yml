@@ -64,6 +64,14 @@ jobs:
         run: |
           "$RUNNER_TEMP/nfpm" package --config packaging/linux.nfpm.yaml --packager deb --target "dist/resync_${VERSION}_linux_${NFPM_ARCH}.deb"
           "$RUNNER_TEMP/nfpm" package --config packaging/linux.nfpm.yaml --packager rpm --target "dist/resync_${VERSION}_linux_${NFPM_ARCH}.rpm"
+      - name: Check MSI PATH authoring
+        if: matrix.os == 'windows'
+        run: python3 -m unittest discover -s packaging -p 'test_*.py'
+      - name: Install MSI table tools
+        if: matrix.os == 'windows'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends msitools
       - name: Package Windows
         if: matrix.os == 'windows'
         env:
@@ -71,6 +79,7 @@ jobs:
         shell: bash
         run: |
           "$RUNNER_TEMP/nfpm" package --config packaging/windows.nfpm.yaml --packager msi --target "dist/resync_${VERSION}_windows_amd64.msi"
+          python3 packaging/add_windows_path.py "dist/resync_${VERSION}_windows_amd64.msi"
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.os }}-${{ matrix.arch }}
@@ -115,8 +124,32 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  windows-installer-smoke:
+    needs: packages
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installers-windows-amd64
+          path: dist
+      - name: Check install, PATH, and uninstall
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem dist -Filter '*.msi' | Select-Object -First 1).FullName
+          if (-not $msi) { throw 'Windows installer missing' }
+          $folder = Join-Path $env:ProgramFiles 'resync'
+          $entries = { ([Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';') | Where-Object { $_.TrimEnd([char]'\') -ieq $folder } }
+          $install = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/i', ('"' + $msi + '"'), '/qn', '/norestart')
+          if ($install.ExitCode -ne 0) { throw "MSI install failed: $($install.ExitCode)" }
+          if (-not (Test-Path (Join-Path $folder 'resync.exe')) -or -not (& $entries)) { throw 'Installed CLI or machine PATH entry missing' }
+          $remove = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/x', ('"' + $msi + '"'), '/qn', '/norestart')
+          if ($remove.ExitCode -ne 0) { throw "MSI uninstall failed: $($remove.ExitCode)" }
+          if (Test-Path (Join-Path $folder 'resync.exe')) { throw 'Uninstall left the CLI behind' }
+          if (& $entries) { throw 'Uninstall left the machine PATH entry behind' }
+
   release:
-    needs: [packages, macos]
+    needs: [packages, macos, windows-installer-smoke]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
