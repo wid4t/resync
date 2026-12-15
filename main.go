@@ -16,12 +16,13 @@ import (
 	"resync/shared"
 	"resync/to/antigravity"
 	"resync/to/claude"
+	"resync/to/crush"
 	"resync/to/opencode"
 	"resync/to/pi"
 	tozed "resync/to/zed"
 )
 
-var version = "v0.1.4"
+var version = "v0.1.5"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -192,6 +193,27 @@ func newRootCommand() (*cobra.Command, error) {
 	toClaude.Flags().BoolVar(&claudeInit, "init", false, "clear Claude Code settings model overrides before syncing; MCP servers still merge")
 	root.AddCommand(toClaude)
 
+	var crushModels, crushMCP, crushConfig string
+	var crushInit bool
+	toCrush := &cobra.Command{
+		Use: "crush", Short: "Sync models and MCP servers to Crush", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if crushMCP == "" {
+				crushMCP = filepath.Join(filepath.Dir(crushModels), "mcp.json")
+			}
+			if err := crush.Sync(crushModels, crushMCP, crushConfig, crushInit); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Synced models and MCP servers into", crushConfig)
+			return warnMissingAPIKeys(crushModels, "Crush", cmd.ErrOrStderr())
+		},
+	}
+	toCrush.Flags().StringVar(&crushModels, "models", catalogPath, "shared model catalog file")
+	toCrush.Flags().StringVar(&crushMCP, "mcp", "", "shared MCP catalog (defaults beside models)")
+	toCrush.Flags().StringVar(&crushConfig, "crush-config", filepath.Join(home, ".config", "crush", "crush.json"), "Crush global JSON config file")
+	toCrush.Flags().BoolVar(&crushInit, "init", false, "replace Crush providers and compatible MCP entries instead of merging")
+	root.AddCommand(toCrush)
+
 	var agyMCP, agyTarget string
 	var agyInit bool
 	toAgy := &cobra.Command{
@@ -211,12 +233,12 @@ func newRootCommand() (*cobra.Command, error) {
 	root.AddCommand(toAgy)
 
 	var all, allInit bool
-	root.Flags().BoolVar(&all, "all", false, "sync shared catalogs into Pi, OpenCode, Zed, and Antigravity CLI")
+	root.Flags().BoolVar(&all, "all", false, "sync shared catalogs into Pi, OpenCode, Zed, Antigravity CLI, and Crush")
 	root.Flags().BoolVar(&allInit, "init", false, "use each destination's --init behavior with --all")
 	syncAll := func(cmd *cobra.Command, init bool) error {
-		piInit, openInit, targetZedInit, agyInit = init, init, init, init
+		piInit, openInit, targetZedInit, agyInit, crushInit = init, init, init, init, init
 		var failures []error
-		for _, target := range []*cobra.Command{toPi, toOpenCode, toZed, toAgy} {
+		for _, target := range []*cobra.Command{toPi, toOpenCode, toZed, toAgy, toCrush} {
 			if err := target.RunE(cmd, nil); err != nil {
 				failures = append(failures, fmt.Errorf("%s: %w", target.Name(), err))
 			}
@@ -239,15 +261,18 @@ func newRootCommand() (*cobra.Command, error) {
 	}
 	update.Flags().StringVar(&updateFormat, "package", "", "Linux installer format: deb or rpm")
 	root.AddCommand(update)
-	root.AddCommand(&cobra.Command{
-		Use: "auto", Short: "Import OpenCode then initialize every destination", Args: cobra.NoArgs,
+	var autoInit bool
+	auto := &cobra.Command{
+		Use: "auto", Short: "Import OpenCode then sync every destination", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := fromOpenCode.RunE(cmd, nil); err != nil {
 				return fmt.Errorf("opencode import: %w", err)
 			}
-			return syncAll(cmd, true)
+			return syncAll(cmd, autoInit)
 		},
-	})
+	}
+	auto.Flags().BoolVar(&autoInit, "init", false, "use each destination's --init behavior after importing OpenCode")
+	root.AddCommand(auto)
 	return root, nil
 }
 

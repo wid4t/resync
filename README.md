@@ -2,21 +2,21 @@
 
 **One catalog. Your AI models and MCP servers, across your tools.**
 
-Set up compatible providers and MCP servers in OpenCode, import them once, then sync them to **Pi, OpenCode, Zed, Claude Code, and Antigravity CLI**. No more copying the same configuration by hand.
+Set up compatible providers and MCP servers in OpenCode, import them once, then sync them to **Pi, OpenCode, Zed, Crush, Claude Code, and Antigravity CLI**. No more copying the same configuration by hand.
 
 ```sh
 resync get      # OpenCode → shared catalogs
-resync --all    # shared catalogs → Pi, OpenCode, Zed, Antigravity CLI
+resync --all    # shared catalogs → Pi, OpenCode, Zed, Antigravity CLI, Crush
 ```
 
-> **Heads up:** `--all` does not include Claude Code; run `resync claude` separately to choose its model slots. Antigravity CLI receives MCP servers only, not models.
+> **Heads up:** `--all` does not include Claude Code; run `resync claude` separately to select model slots. Antigravity CLI receives MCP servers only, not models.
 
 ## Why resync?
 
 - **One place to edit:** Models and MCP servers live in tool-independent `models.json` and `mcp.json` catalogs.
 - **Bring your setup along:** Sync compatible models and servers to the tools you actually use.
 - **Merge first:** Normal sync preserves unrelated destination settings; matching entries may be updated.
-- **Pick your destination:** Sync everything supported by `--all`, or choose `pi`, `opencode`, `zed`, `claude`, or `agy`.
+- **Pick your destination:** Sync everything supported by `--all`, or choose `pi`, `opencode`, `zed`, `crush`, `claude`, or `agy`.
 - **Keep keys where they belong:** Zed and Claude Code credentials are not copied from the shared catalog.
 
 ## Install
@@ -49,7 +49,7 @@ resync get
 resync --all
 ```
 
-`resync get` writes shared catalogs to `~/.config/resync/models.json` and `~/.config/resync/mcp.json` (under `%USERPROFILE%\.config\resync\` on Windows). `resync --all` merges into Pi, OpenCode, Zed, and Antigravity CLI. It tries every destination and reports failures by name; an earlier destination can be updated even if a later one fails. Default installations need no path flags.
+`resync get` writes shared catalogs to `~/.config/resync/models.json` and `~/.config/resync/mcp.json` (under `%USERPROFILE%\.config\resync\` on Windows). `resync --all` merges into Pi, OpenCode, Zed, Antigravity CLI, and Crush. It tries every destination and reports failures by name; an earlier destination can be updated even if a later one fails. Default installations need no path flags.
 
 ```text
 OpenCode config
@@ -57,7 +57,7 @@ OpenCode config
       ▼
 models.json + mcp.json
       │
-      ├─ resync --all ── Pi, OpenCode, Zed (compatible models + MCP)
+      ├─ resync --all ── Pi, OpenCode, Zed, Crush (compatible models + MCP)
       │                 └─ Antigravity CLI (MCP only)
       └─ resync claude ─ Claude Code (selected model slots + MCP)
 ```
@@ -68,22 +68,32 @@ The catalogs are ordinary JSON files: edit them directly or add providers from o
 
 | Command                                  | What happens                                                                                              |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `resync --all`                           | Merge into Pi, OpenCode, Zed, and Antigravity CLI. **Recommended first run.**                             |
+| `resync --all`                           | Merge into Pi, OpenCode, Zed, Antigravity CLI, and Crush. **Recommended first run.**                      |
 | `resync pi` / `opencode` / `zed` / `agy` | Merge into one destination.                                                                               |
+| `resync crush`                           | Merge compatible models and MCP into Crush's global `crush.json`.                                         |
+| `resync crush --init`                    | Replace Crush `providers` and `mcp` from compatible catalog entries; preserve other settings.             |
 | `resync claude`                          | Choose Claude Code model slots; merge enabled MCP globally and disabled MCP for the current project.      |
 | `resync claude --init`                   | Clear settings-level Claude Code model overrides before selection; preserve other settings and merge MCP. |
 | `resync --all --init`                    | Apply every included destination's reset behavior. **Review destination files first.**                    |
-| `resync auto`                            | Import OpenCode, then run `resync --all --init`. **Not a merge shortcut.**                                |
+| `resync auto`                            | Import OpenCode, then merge into Pi, OpenCode, Zed, Antigravity CLI, and Crush.                           |
+| `resync auto --init`                     | Import OpenCode, then apply each of those five destinations' reset behavior. **Review files first.**      |
 
 `--init` is destination-specific:
 
 - **Pi:** Replaces its entire models file; MCP still merges.
 - **OpenCode:** Replaces providers only; MCP still merges.
 - **Zed:** Replaces its two compatible model families; MCP still merges.
+- **Crush:** Replaces `providers` and `mcp` with compatible entries; preserves all other top-level settings. If no compatible MCP servers exist, it leaves `mcp` unchanged.
 - **Claude Code:** Clears `env.ANTHROPIC_MODEL` and `env.ANTHROPIC_DEFAULT_*_MODEL` in settings before setting selected models and endpoint; MCP still merges.
 - **Antigravity CLI:** Replaces its entire MCP config.
 
-If import fails during `resync auto`, no destination sync starts. Claude Code is excluded from both `--all` and `auto` because model selection is interactive.
+If import fails during `resync auto` or `resync auto --init`, no destination sync starts. Otherwise, either command attempts all five destinations and reports failures by name; earlier destinations may already be updated. `--all` also attempts all five destinations but does not import first. Claude Code is excluded from `--all` and `auto` because model selection requires an interactive prompt.
+
+### Crush: providers and MCP
+
+`resync crush` writes `~/.config/crush/crush.json` (on Windows, `%USERPROFILE%\.config\crush\crush.json`). Use `--crush-config` to target another file, `--models` and `--mcp` for custom catalogs. Normal sync keeps unrelated providers, MCP servers, and other settings, but replaces matching provider/server entries. `--init` replaces the entire `providers` and `mcp` objects while preserving other top-level settings, including `lsp`; an empty compatible MCP catalog leaves existing `mcp` untouched in either mode. resync does not generate LSP entries.
+
+Crush requires positive context and output token limits: models lacking either are skipped, and sync fails without writing when no compatible models remain. Anthropic Messages provider URLs ending in `/v1` are written without that suffix; other provider URLs are unchanged. Shared catalogs do not store model pricing: new models start at `0`, merge preserves existing Crush prices for matching models, and `--init` resets them. **Set real prices in Crush** if you use cost tracking. API key strings and MCP environment references carry over; keep secrets in environment variables. Compatible stdio, HTTP, and explicitly typed SSE MCP servers sync; disabled servers remain disabled, while extension-only entries are skipped. Source-specific MCP `cwd` is not carried over. Crush also reads project configs and `crushrc`, which can override values in global `crush.json`.
 
 ### Claude Code: choose each model slot
 
@@ -98,8 +108,8 @@ Remote MCP URLs can use Claude Code environment references such as `${MCP_BASE_U
 ## Know the limits
 
 - **Provider support:** OpenCode import supports compatible OpenAI Chat, OpenAI Responses, and Anthropic providers. Built-in or unsupported providers are skipped. Provider-specific options, aliases, OAuth, and detailed reasoning options do not carry over.
-- **Destination support:** Zed requires a positive context limit. Disabled or extension-only MCP servers are skipped where the destination cannot represent them; resync does not silently enable them. Claude Code accepts Anthropic Messages-compatible providers, not OpenAI-only endpoints, and syncs selected slots rather than a provider list. Antigravity CLI accepts MCP only.
-- **Credentials:** Zed API keys belong in its keychain or environment, never its `settings.json`. Configure Claude Code's `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, or authentication helper separately. Pi and OpenCode need working credentials or environment variables. Shared MCP `env` and `headers` may contain secrets: review catalogs before sharing. New files use mode `0600`; Windows ACLs and existing permissions may differ.
+- **Destination support:** Zed requires a positive context limit. Crush requires positive context and output limits and has no pricing data in the shared catalog. Disabled or extension-only MCP servers are skipped where the destination cannot represent them; resync does not silently enable them. Claude Code accepts Anthropic Messages-compatible providers, not OpenAI-only endpoints, and syncs selected slots rather than a provider list. Antigravity CLI accepts MCP only.
+- **Credentials:** Zed API keys belong in its keychain or environment, never its `settings.json`. Configure Claude Code's `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, or authentication helper separately. Pi, OpenCode, and Crush need working credentials or environment variables. Shared MCP `env` and `headers` may contain secrets: review catalogs before sharing. New files use mode `0600`; Windows ACLs and existing permissions may differ.
 - **Existing files:** Matching entries can change in merge mode; `--init` can discard settings as listed above. Rewriting JSONC removes comments. Check destination files after syncing.
 - **MCP compatibility:** Pi and Antigravity CLI support compatible stdio or remote servers. Other destinations also skip entries they cannot represent. Remote OAuth servers may need sign-in again.
 

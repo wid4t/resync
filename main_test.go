@@ -164,28 +164,36 @@ func isolatedHome(t *testing.T) string {
 func TestToAllMergesEveryDestination(t *testing.T) {
 	home := isolatedHome(t)
 	sharedDir := filepath.Join(home, ".config", "resync")
-	if err := writeJSON(filepath.Join(sharedDir, "models.json"), Catalog{Version: 1, Providers: []Provider{{Name: "gateway", API: "openai-completions", BaseURL: "https://example.com/v1", Models: []Model{{ID: "model", ContextWindow: 128000}}}}}); err != nil {
+	if err := writeJSON(filepath.Join(sharedDir, "models.json"), Catalog{Version: 1, Providers: []Provider{{Name: "gateway", API: "openai-completions", BaseURL: "https://example.com/v1", Models: []Model{{ID: "model", ContextWindow: 128000, MaxTokens: 4096}}}}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeJSON(filepath.Join(sharedDir, "mcp.json"), MCPCatalog{Version: 1, Servers: []MCPServer{{Name: "tool", Config: json.RawMessage(`{"command":"npx","args":["tool"]}`)}}}); err != nil {
+		t.Fatal(err)
+	}
+	crushPath := filepath.Join(home, ".config", "crush", "crush.json")
+	if err := writeJSON(crushPath, map[string]any{"providers": map[string]any{"existing": map[string]any{"type": "completions"}}, "lsp": map[string]any{"go": map[string]any{"command": "gopls"}}}); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
 	if err := run([]string{"--all"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(out.String(), "Synced") != 4 {
-		t.Fatalf("expected four destinations: %s", out.String())
+	if strings.Count(out.String(), "Synced") != 5 {
+		t.Fatalf("expected five destinations: %s", out.String())
 	}
 	for _, path := range []string{
 		filepath.Join(home, ".pi", "agent", "models.json"),
 		filepath.Join(home, ".config", "opencode", "opencode.json"),
 		filepath.Join(home, "AppData", "Roaming", "Zed", "settings.json"),
 		filepath.Join(home, ".gemini", "config", "mcp_config.json"),
+		crushPath,
 	} {
 		data, err := os.ReadFile(path)
 		if err != nil || !json.Valid(data) {
 			t.Fatalf("missing or invalid destination %s: %v", path, err)
+		}
+		if path == crushPath && (!strings.Contains(string(data), `"existing"`) || !strings.Contains(string(data), `"gateway"`) || !strings.Contains(string(data), `"gopls"`)) {
+			t.Fatalf("--all did not merge Crush providers or preserve LSP: %s", data)
 		}
 	}
 }
@@ -193,7 +201,7 @@ func TestToAllMergesEveryDestination(t *testing.T) {
 func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 	home := isolatedHome(t)
 	sharedDir := filepath.Join(home, ".config", "resync")
-	if err := writeJSON(filepath.Join(sharedDir, "models.json"), Catalog{Version: 1, Providers: []Provider{{Name: "gateway", API: "openai-completions", BaseURL: "https://example.com/v1", Models: []Model{{ID: "model", ContextWindow: 128000}}}}}); err != nil {
+	if err := writeJSON(filepath.Join(sharedDir, "models.json"), Catalog{Version: 1, Providers: []Provider{{Name: "gateway", API: "openai-completions", BaseURL: "https://example.com/v1", Models: []Model{{ID: "model", ContextWindow: 128000, MaxTokens: 4096}}}}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeJSON(filepath.Join(sharedDir, "mcp.json"), MCPCatalog{Version: 1, Servers: []MCPServer{{Name: "tool", Config: json.RawMessage(`{"command":"npx"}`)}}}); err != nil {
@@ -203,11 +211,13 @@ func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 	openPath := filepath.Join(home, ".config", "opencode", "opencode.json")
 	zedPath := filepath.Join(home, "AppData", "Roaming", "Zed", "settings.json")
 	agyPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
+	crushPath := filepath.Join(home, ".config", "crush", "crush.json")
 	for path, contents := range map[string]string{
-		piPath:   `{"providers":{"old":{}},"modelOverrides":{"old":{}}}`,
-		openPath: `{"providers":{"old":{}},"theme":"dark","mcp":{"servers":{"existing":{"type":"local","command":["old"]}}}}`,
-		zedPath:  `{"theme":"dark","language_models":{"openai_compatible":{"old":{}},"other":{"keep":true}},"context_servers":{"existing":{"command":"old"}}}`,
-		agyPath:  `{"mcpServers":{"old":{}},"otherSetting":true}`,
+		piPath:    `{"providers":{"old":{}},"modelOverrides":{"old":{}}}`,
+		openPath:  `{"providers":{"old":{}},"theme":"dark","mcp":{"servers":{"existing":{"type":"local","command":["old"]}}}}`,
+		zedPath:   `{"theme":"dark","language_models":{"openai_compatible":{"old":{}},"other":{"keep":true}},"context_servers":{"existing":{"command":"old"}}}`,
+		agyPath:   `{"mcpServers":{"old":{}},"otherSetting":true}`,
+		crushPath: `{"providers":{"old":{}},"mcp":{"old":{}},"lsp":{"go":{"command":"gopls"}}}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
@@ -220,8 +230,8 @@ func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 	if err := run([]string{"--all", "--init"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(out.String(), "Synced") != 4 {
-		t.Fatalf("expected four destinations: %s", out.String())
+	if strings.Count(out.String(), "Synced") != 5 {
+		t.Fatalf("expected five destinations: %s", out.String())
 	}
 	for _, check := range []struct {
 		path   string
@@ -232,6 +242,7 @@ func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 		{openPath, []string{`"old":`}, []string{`"gateway"`, `"theme": "dark"`, `"existing"`}},
 		{zedPath, []string{`"old":`}, []string{`"gateway"`, `"theme": "dark"`, `"existing"`, `"other"`}},
 		{agyPath, []string{`"old"`, `"otherSetting"`}, []string{`"tool"`}},
+		{crushPath, []string{`"old"`}, []string{`"gateway"`, `"tool"`, `"gopls"`}},
 	} {
 		data, err := os.ReadFile(check.path)
 		if err != nil {
@@ -256,15 +267,17 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(openPath), 0700); err != nil {
 		t.Fatal(err)
 	}
-	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000}}}},"commandcode-anthropic":{"package":"@opencode/ai/providers/anthropic-compatible","settings":{"baseURL":"https://api.commandcode.ai/provider/v1"},"models":{"claude":{"limit":{"context":128000}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
+	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000,"output":4096}}}},"commandcode-anthropic":{"package":"@opencode/ai/providers/anthropic-compatible","settings":{"baseURL":"https://api.commandcode.ai/provider/v1"},"models":{"claude":{"limit":{"context":128000,"output":4096}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
 	if err := os.WriteFile(openPath, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
 	piPath := filepath.Join(home, ".pi", "agent", "models.json")
 	agyPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
+	crushPath := filepath.Join(home, ".config", "crush", "crush.json")
 	for path, contents := range map[string]string{
-		piPath:  `{"providers":{"old":{}},"modelOverrides":{"old":{}}}`,
-		agyPath: `{"mcpServers":{"old":{}},"otherSetting":true}`,
+		piPath:    `{"providers":{"old":{}},"modelOverrides":{"old":{}}}`,
+		agyPath:   `{"mcpServers":{"old":{}},"otherSetting":true}`,
+		crushPath: `{"providers":{"old":{}},"mcp":{"old":{}},"options":{"debug":true}}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
@@ -274,11 +287,11 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	if err := run([]string{"auto"}, &out); err != nil {
+	if err := run([]string{"auto", "--init"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 4 {
-		t.Fatalf("auto did not import before syncing all destinations: %s", out.String())
+	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 5 {
+		t.Fatalf("auto did not import before syncing all destinations including Crush: %s", out.String())
 	}
 	catalog, err := readCatalog(filepath.Join(home, ".config", "resync", "models.json"))
 	if err != nil || len(catalog.Providers) != 2 {
@@ -290,13 +303,23 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 		}
 	}
 	zedPath := filepath.Join(home, "AppData", "Roaming", "Zed", "settings.json")
-	for _, path := range []string{piPath, openPath, zedPath, agyPath} {
+	for _, path := range []string{piPath, openPath, zedPath, agyPath, crushPath} {
 		data, err := os.ReadFile(path)
 		if err != nil || !json.Valid(data) {
 			t.Fatalf("auto missing or invalid destination %s: %v", path, err)
 		}
 		if (path == piPath || path == agyPath) && (strings.Contains(string(data), `"old"`) || strings.Contains(string(data), `"modelOverrides"`) || strings.Contains(string(data), `"otherSetting"`)) {
 			t.Fatalf("auto did not initialize %s: %s", path, data)
+		}
+		if path == crushPath {
+			var settings struct {
+				Providers map[string]json.RawMessage `json:"providers"`
+				MCP       map[string]json.RawMessage `json:"mcp"`
+				Options   map[string]any             `json:"options"`
+			}
+			if err := json.Unmarshal(data, &settings); err != nil || len(settings.Providers) != 2 || settings.Providers["gateway"] == nil || settings.Providers["commandcode-anthropic"] == nil || settings.MCP["tool"] == nil || settings.MCP["old"] != nil || settings.Options["debug"] != true {
+				t.Fatalf("auto did not initialize Crush providers and MCP while preserving options: %s, %v", data, err)
+			}
 		}
 		if path == zedPath {
 			var settings struct {
@@ -313,6 +336,82 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 	}
 }
 
+func TestAutoMergesExistingDestinations(t *testing.T) {
+	home := isolatedHome(t)
+	openPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	if err := os.MkdirAll(filepath.Dir(openPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000,"output":4096}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
+	if err := os.WriteFile(openPath, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	piPath := filepath.Join(home, ".pi", "agent", "models.json")
+	agyPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
+	crushPath := filepath.Join(home, ".config", "crush", "crush.json")
+	for path, contents := range map[string]string{
+		piPath:    `{"providers":{"old":{"models":[{"id":"old"}]}}}`,
+		agyPath:   `{"mcpServers":{"old":{"command":"other"}},"otherSetting":true}`,
+		crushPath: `{"providers":{"old":{"type":"completions"}},"mcp":{"old":{"type":"stdio"}},"options":{"debug":true}}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := run([]string{"auto"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 5 {
+		t.Fatalf("auto did not import before syncing all destinations: %s", out.String())
+	}
+	for _, path := range []string{piPath, agyPath, crushPath} {
+		data, err := os.ReadFile(path)
+		if err != nil || !json.Valid(data) || !strings.Contains(string(data), `"old"`) {
+			t.Fatalf("auto did not merge existing destination %s: %s, %v", path, data, err)
+		}
+	}
+	data, err := os.ReadFile(crushPath)
+	if err != nil || !strings.Contains(string(data), `"gateway"`) || !strings.Contains(string(data), `"tool"`) || !strings.Contains(string(data), `"debug"`) {
+		t.Fatalf("auto did not merge Crush provider, MCP, and options: %s, %v", data, err)
+	}
+}
+
+func TestAutoReportsCrushFailureAfterOtherDestinations(t *testing.T) {
+	home := isolatedHome(t)
+	openPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	if err := os.MkdirAll(filepath.Dir(openPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
+	if err := os.WriteFile(openPath, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	crushPath := filepath.Join(home, ".config", "crush", "crush.json")
+	if err := os.MkdirAll(filepath.Dir(crushPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	original := []byte(`{"providers":{"keep":{}}}`)
+	if err := os.WriteFile(crushPath, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := run([]string{"auto"}, &out)
+	if err == nil || !strings.Contains(err.Error(), "crush: shared catalog has no Crush-compatible models") {
+		t.Fatalf("expected Crush-specific error, got %v", err)
+	}
+	if strings.Count(out.String(), "Synced") != 4 {
+		t.Fatalf("other destinations were not attempted: %s", out.String())
+	}
+	data, err := os.ReadFile(crushPath)
+	if err != nil || string(data) != string(original) {
+		t.Fatalf("Crush config changed on failure: %s, %v", data, err)
+	}
+}
+
 func TestAutoStopsWhenImportFails(t *testing.T) {
 	home := isolatedHome(t)
 	piPath := filepath.Join(home, ".pi", "agent", "models.json")
@@ -323,13 +422,15 @@ func TestAutoStopsWhenImportFails(t *testing.T) {
 	if err := os.WriteFile(piPath, original, 0600); err != nil {
 		t.Fatal(err)
 	}
-	err := run([]string{"auto"}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "opencode import:") {
-		t.Fatalf("expected import error, got %v", err)
-	}
-	data, err := os.ReadFile(piPath)
-	if err != nil || string(data) != string(original) {
-		t.Fatalf("auto changed destination after failed import: %s, %v", data, err)
+	for _, args := range [][]string{{"auto"}, {"auto", "--init"}} {
+		err := run(args, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "opencode import:") {
+			t.Fatalf("expected import error for %v, got %v", args, err)
+		}
+		data, err := os.ReadFile(piPath)
+		if err != nil || string(data) != string(original) {
+			t.Fatalf("%v changed destination after failed import: %s, %v", args, data, err)
+		}
 	}
 }
 
@@ -345,7 +446,7 @@ func TestToAllContinuesAfterDestinationFailure(t *testing.T) {
 	}
 	var out bytes.Buffer
 	err := run([]string{"--all"}, &out)
-	if err == nil || !strings.Contains(err.Error(), "zed:") || !strings.Contains(err.Error(), "positive contextWindow") {
+	if err == nil || !strings.Contains(err.Error(), "zed:") || !strings.Contains(err.Error(), "positive contextWindow") || !strings.Contains(err.Error(), "crush:") {
 		t.Fatalf("expected labeled Zed failure: %v", err)
 	}
 	if !strings.Contains(out.String(), "Antigravity CLI") {
@@ -377,7 +478,7 @@ func TestCobraHelpAndArguments(t *testing.T) {
 	if err := run([]string{"--help"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, command := range []string{"get", "pi", "opencode", "zed", "claude", "agy", "auto"} {
+	for _, command := range []string{"get", "pi", "opencode", "zed", "crush", "claude", "agy", "auto"} {
 		if !strings.Contains(out.String(), "  "+command+" ") {
 			t.Fatalf("missing root command %q in help: %s", command, out.String())
 		}
