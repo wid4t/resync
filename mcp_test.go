@@ -38,7 +38,7 @@ func TestMCPPiMerge(t *testing.T) {
 	if err := os.WriteFile(piMCP, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"pi", "--init", "--models", models, "--pi-models", piModels, "--pi-mcp", piMCP}, io.Discard); err != nil {
+	if err := run([]string{"pi", "--models", models, "--pi-models", piModels, "--pi-mcp", piMCP}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(piMCP)
@@ -78,6 +78,36 @@ func TestMCPPiMerge(t *testing.T) {
 	}
 }
 
+func TestMCPPiInitReplacesServers(t *testing.T) {
+	dir := t.TempDir()
+	models := filepath.Join(dir, "models.json")
+	mcp := filepath.Join(dir, "mcp.json")
+	target := filepath.Join(dir, "pi-mcp.json")
+	if err := writeJSON(models, Catalog{Version: 1, Providers: []Provider{{Name: "gateway", API: "openai-completions", BaseURL: "https://example.com/v1", Models: []Model{{ID: "test"}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(mcp, MCPCatalog{Version: 1, Servers: []MCPServer{{Name: "new", Config: json.RawMessage(`{"command":"npx"}`)}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte(`{"otherSetting":true,"mcpServers":{"old":{"command":"old"}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"pi", "--init", "--models", models, "--pi-models", filepath.Join(dir, "pi-models.json"), "--pi-mcp", target}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		OtherSetting bool                       `json:"otherSetting"`
+		Servers      map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil || !got.OtherSetting || len(got.Servers) != 1 || got.Servers["new"] == nil {
+		t.Fatalf("Pi --init did not replace MCP servers: %s, %v", data, err)
+	}
+}
+
 func TestMCPNoSharedConfigLeavesPiUnchanged(t *testing.T) {
 	dir := t.TempDir()
 	pi := filepath.Join(dir, "mcp.json")
@@ -85,11 +115,13 @@ func TestMCPNoSharedConfigLeavesPiUnchanged(t *testing.T) {
 	if err := os.WriteFile(pi, original, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := toPiMCP(filepath.Join(dir, "missing.json"), pi); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(pi)
-	if err != nil || string(data) != string(original) {
-		t.Fatalf("Pi MCP config changed unexpectedly: %s, %v", data, err)
+	for _, init := range []bool{false, true} {
+		if err := toPiMCP(filepath.Join(dir, "missing.json"), pi, init); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(pi)
+		if err != nil || string(data) != string(original) {
+			t.Fatalf("Pi MCP config changed with init=%t: %s, %v", init, data, err)
+		}
 	}
 }

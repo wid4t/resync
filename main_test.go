@@ -208,12 +208,14 @@ func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 		t.Fatal(err)
 	}
 	piPath := filepath.Join(home, ".pi", "agent", "models.json")
+	piMCPPath := filepath.Join(home, ".pi", "agent", "mcp.json")
 	openPath := filepath.Join(home, ".config", "opencode", "opencode.json")
 	zedPath := filepath.Join(home, "AppData", "Roaming", "Zed", "settings.json")
 	agyPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
 	crushPath := filepath.Join(home, ".config", "crush", "crush.json")
 	for path, contents := range map[string]string{
 		piPath:    `{"providers":{"old":{}},"modelOverrides":{"old":{}}}`,
+		piMCPPath: `{"mcpServers":{"existing":{"command":"old"}},"otherSetting":true}`,
 		openPath:  `{"providers":{"old":{}},"theme":"dark","mcp":{"servers":{"existing":{"type":"local","command":["old"]}}}}`,
 		zedPath:   `{"theme":"dark","language_models":{"openai_compatible":{"old":{}},"other":{"keep":true}},"context_servers":{"existing":{"command":"old"}}}`,
 		agyPath:   `{"mcpServers":{"old":{}},"otherSetting":true}`,
@@ -239,8 +241,9 @@ func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 		kept   []string
 	}{
 		{piPath, []string{`"old"`, `"modelOverrides"`}, []string{`"gateway"`}},
-		{openPath, []string{`"old":`}, []string{`"gateway"`, `"theme": "dark"`, `"existing"`}},
-		{zedPath, []string{`"old":`}, []string{`"gateway"`, `"theme": "dark"`, `"existing"`, `"other"`}},
+		{piMCPPath, []string{`"existing"`}, []string{`"tool"`, `"otherSetting": true`}},
+		{openPath, []string{`"old":`, `"existing"`}, []string{`"gateway"`, `"theme": "dark"`, `"tool"`}},
+		{zedPath, []string{`"old":`, `"existing"`}, []string{`"gateway"`, `"theme": "dark"`, `"tool"`, `"other"`}},
 		{agyPath, []string{`"old"`, `"otherSetting"`}, []string{`"tool"`}},
 		{crushPath, []string{`"old"`}, []string{`"gateway"`, `"tool"`, `"gopls"`}},
 	} {

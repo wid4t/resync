@@ -13,7 +13,7 @@ type MCPCatalog = shared.MCPCatalog
 type MCPServer = shared.MCPServer
 
 func toPi(models, target string, init bool) error { return pi.SyncModels(models, target, init) }
-func toPiMCP(mcp, target string) error            { return pi.SyncMCP(mcp, target) }
+func toPiMCP(mcp, target string, init bool) error { return pi.SyncMCP(mcp, target, init) }
 func toOpenCode(models, mcp, target string, init bool) error {
 	return opencode.Sync(models, mcp, target, init)
 }

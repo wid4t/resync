@@ -114,9 +114,12 @@ func TestToClaudeMergeAndInit(t *testing.T) {
 			}
 			project := filepath.ToSlash(dir)
 			if err := writeJSON(user, map[string]any{
-				"projects": map[string]any{project: map[string]any{
-					"trusted": true, "disabledMcpServers": []string{"manual"}, "mcpServers": map[string]any{"manual": map[string]string{"command": "keep"}},
-				}},
+				"projects": map[string]any{
+					project: map[string]any{
+						"trusted": true, "disabledMcpServers": []string{"manual"}, "mcpServers": map[string]any{"manual": map[string]string{"command": "keep"}},
+					},
+					"other-project": map[string]any{"trusted": true, "mcpServers": map[string]any{"other": map[string]string{"command": "keep"}}},
+				},
 				"mcpServers": map[string]any{"old": map[string]string{"command": "old"}},
 			}); err != nil {
 				t.Fatal(err)
@@ -154,8 +157,12 @@ func TestToClaudeMergeAndInit(t *testing.T) {
 			if err != nil || json.Unmarshal(data, &mcpGot) != nil {
 				t.Fatalf("read Claude user config: %s %v", data, err)
 			}
-			if len(mcpGot.Projects) == 0 || len(mcpGot.MCPServers) != 3 || !strings.Contains(string(mcpGot.MCPServers["new"]), `"type":"stdio"`) || !strings.Contains(string(mcpGot.MCPServers["remote"]), `${MCP_BASE_URL:-https://example.com}/mcp`) {
-				t.Fatalf("Claude MCP merge damaged existing config: %s", data)
+			wantGlobal := 3
+			if init {
+				wantGlobal = 2
+			}
+			if len(mcpGot.Projects) == 0 || len(mcpGot.MCPServers) != wantGlobal || !strings.Contains(string(mcpGot.MCPServers["new"]), `"type":"stdio"`) || !strings.Contains(string(mcpGot.MCPServers["remote"]), `${MCP_BASE_URL:-https://example.com}/mcp`) {
+				t.Fatalf("Claude MCP init/merge damaged global config: %s", data)
 			}
 			var projects map[string]struct {
 				Trusted    bool                       `json:"trusted"`
@@ -166,8 +173,18 @@ func TestToClaudeMergeAndInit(t *testing.T) {
 				t.Fatal(err)
 			}
 			entry := projects[project]
-			if !entry.Trusted || len(entry.Disabled) != 2 || entry.Disabled[0] != "disabled" || entry.Disabled[1] != "manual" || len(entry.MCPServers) != 2 || !strings.Contains(string(entry.MCPServers["disabled"]), `"command":"off"`) || !strings.Contains(string(entry.MCPServers["manual"]), `"command":"keep"`) {
-				t.Fatalf("Claude project MCP merge damaged existing config: %s", data)
+			wantLocal := 2
+			if init {
+				wantLocal = 1
+			}
+			if !entry.Trusted || len(entry.Disabled) != wantLocal || entry.Disabled[0] != "disabled" || len(entry.MCPServers) != wantLocal || !strings.Contains(string(entry.MCPServers["disabled"]), `"command":"off"`) {
+				t.Fatalf("Claude project MCP init/merge damaged existing config: %s", data)
+			}
+			if !init && (entry.Disabled[1] != "manual" || !strings.Contains(string(entry.MCPServers["manual"]), `"command":"keep"`)) {
+				t.Fatalf("Claude project MCP merge dropped existing server: %s", data)
+			}
+			if !projects["other-project"].Trusted || projects["other-project"].MCPServers["other"] == nil {
+				t.Fatalf("Claude MCP sync changed another project: %s", data)
 			}
 		})
 	}

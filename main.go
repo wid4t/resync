@@ -75,7 +75,7 @@ func newRootCommand() (*cobra.Command, error) {
 			if err := pi.SyncModels(piModels, piModelsTarget, piInit); err != nil {
 				return err
 			}
-			if err := pi.SyncMCP(piMCPSource, piMCPTarget); err != nil {
+			if err := pi.SyncMCP(piMCPSource, piMCPTarget, piInit); err != nil {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Synced models into", piModelsTarget, "and MCP servers into", piMCPTarget)
@@ -86,7 +86,7 @@ func newRootCommand() (*cobra.Command, error) {
 	toPi.Flags().StringVar(&piMCPSource, "mcp", "", "shared MCP catalog (defaults beside models)")
 	toPi.Flags().StringVar(&piModelsTarget, "pi-models", filepath.Join(home, ".pi", "agent", "models.json"), "Pi models file")
 	toPi.Flags().StringVar(&piMCPTarget, "pi-mcp", filepath.Join(home, ".pi", "agent", "mcp.json"), "Pi MCP file")
-	toPi.Flags().BoolVar(&piInit, "init", false, "replace Pi models config instead of merging")
+	toPi.Flags().BoolVar(&piInit, "init", false, "replace Pi models and MCP servers instead of merging")
 	root.AddCommand(toPi)
 
 	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
@@ -133,7 +133,7 @@ func newRootCommand() (*cobra.Command, error) {
 	toOpenCode.Flags().StringVar(&openModels, "models", catalogPath, "shared model catalog file")
 	toOpenCode.Flags().StringVar(&openMCP, "mcp", "", "shared MCP catalog (defaults beside models)")
 	toOpenCode.Flags().StringVar(&openConfig, "opencode-config", configPath, "OpenCode global config file")
-	toOpenCode.Flags().BoolVar(&openInit, "init", false, "replace OpenCode provider entries instead of merging")
+	toOpenCode.Flags().BoolVar(&openInit, "init", false, "replace OpenCode providers and MCP servers instead of merging")
 	root.AddCommand(toOpenCode)
 
 	var targetZedModels, targetZedMCP, targetZedSettings string
@@ -154,7 +154,7 @@ func newRootCommand() (*cobra.Command, error) {
 	toZed.Flags().StringVar(&targetZedModels, "models", catalogPath, "shared model catalog file")
 	toZed.Flags().StringVar(&targetZedMCP, "mcp", "", "shared MCP catalog (defaults beside models)")
 	toZed.Flags().StringVar(&targetZedSettings, "settings", filepath.Join(configDir, "Zed", "settings.json"), "Zed settings file")
-	toZed.Flags().BoolVar(&targetZedInit, "init", false, "replace Zed compatible model families instead of merging")
+	toZed.Flags().BoolVar(&targetZedInit, "init", false, "replace Zed compatible model families and MCP servers instead of merging")
 	root.AddCommand(toZed)
 
 	var claudeModels, claudeMCP, claudeSettings, claudeMCPTarget, claudeProject string
@@ -190,7 +190,7 @@ func newRootCommand() (*cobra.Command, error) {
 	toClaude.Flags().StringVar(&claudeMCPTarget, "claude-mcp", filepath.Join(home, ".claude.json"), "Claude Code user MCP file")
 	toClaude.Flags().StringVar(&claudeProject, "claude-project", "", "project directory for disabled MCP servers (defaults to current Git root or directory)")
 
-	toClaude.Flags().BoolVar(&claudeInit, "init", false, "clear Claude Code settings model overrides before syncing; MCP servers still merge")
+	toClaude.Flags().BoolVar(&claudeInit, "init", false, "clear Claude Code settings model overrides and replace MCP in user and current project scopes")
 	root.AddCommand(toClaude)
 
 	var crushModels, crushMCP, crushConfig string

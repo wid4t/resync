@@ -88,9 +88,9 @@ func Sync(modelsPath, mcpPath, settingsPath, mcpTarget, projectPath, providerNam
 		if err != nil {
 			return err
 		}
-		if len(servers) > 0 {
+		if len(servers) > 0 || init {
 			existing := make(map[string]json.RawMessage)
-			if raw, exists := mcpConfig["mcpServers"]; exists {
+			if raw, exists := mcpConfig["mcpServers"]; exists && !init {
 				if err := json.Unmarshal(raw, &existing); err != nil || existing == nil {
 					return fmt.Errorf("parse Claude Code mcpServers: expected JSON object: %v", err)
 				}
@@ -103,7 +103,7 @@ func Sync(modelsPath, mcpPath, settingsPath, mcpTarget, projectPath, providerNam
 				return err
 			}
 		}
-		if len(disabled) > 0 {
+		if len(disabled) > 0 || init {
 			if projectPath == "" {
 				return fmt.Errorf("Claude Code project path is required for disabled MCP servers")
 			}
@@ -120,13 +120,13 @@ func Sync(modelsPath, mcpPath, settingsPath, mcpTarget, projectPath, providerNam
 				}
 			}
 			local := make(map[string]json.RawMessage)
-			if raw, exists := project["mcpServers"]; exists {
+			if raw, exists := project["mcpServers"]; exists && !init {
 				if err := json.Unmarshal(raw, &local); err != nil || local == nil {
 					return fmt.Errorf("parse Claude Code project mcpServers: expected JSON object: %v", err)
 				}
 			}
 			disabledNames := []string{}
-			if raw, exists := project["disabledMcpServers"]; exists {
+			if raw, exists := project["disabledMcpServers"]; exists && !init {
 				if err := json.Unmarshal(raw, &disabledNames); err != nil || disabledNames == nil {
 					return fmt.Errorf("parse Claude Code disabledMcpServers: expected JSON array: %v", err)
 				}

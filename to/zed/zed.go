@@ -11,7 +11,7 @@ import (
 )
 
 // Sync updates compatible models and MCP servers without touching unrelated Zed settings.
-// Init replaces only the two compatible model families; MCP servers still merge.
+// Init replaces the two compatible model families and MCP servers.
 func Sync(modelsPath, mcpPath, settingsPath string, init bool) error {
 	catalog, err := shared.ReadModels(modelsPath)
 	if err != nil {
@@ -93,7 +93,7 @@ func Sync(modelsPath, mcpPath, settingsPath string, init bool) error {
 	}
 	if len(servers) > 0 {
 		context := make(map[string]json.RawMessage)
-		if raw, exists := settings["context_servers"]; exists {
+		if raw, exists := settings["context_servers"]; exists && !init {
 			if err := json.Unmarshal(raw, &context); err != nil || context == nil {
 				return fmt.Errorf("parse Zed context_servers: expected JSON object: %v", err)
 			}

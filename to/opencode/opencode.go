@@ -64,7 +64,7 @@ func Sync(modelsPath, mcpPath, configPath string, init bool) error {
 			}
 		}
 		servers := make(map[string]json.RawMessage)
-		if raw, exists := mcp["servers"]; exists {
+		if raw, exists := mcp["servers"]; exists && !init {
 			if err := json.Unmarshal(raw, &servers); err != nil || servers == nil {
 				return fmt.Errorf("parse OpenCode mcp.servers: expected JSON object: %v", err)
 			}

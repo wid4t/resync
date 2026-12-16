@@ -66,26 +66,28 @@ The catalogs are ordinary JSON files: edit them directly or add providers from o
 
 ## Choose your sync
 
-| Command                                  | What happens                                                                                              |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `resync --all`                           | Merge into Pi, OpenCode, Zed, Antigravity CLI, and Crush. **Recommended first run.**                      |
-| `resync pi` / `opencode` / `zed` / `agy` | Merge into one destination.                                                                               |
-| `resync crush`                           | Merge compatible models and MCP into Crush's global `crush.json`.                                         |
-| `resync crush --init`                    | Replace Crush `providers` and `mcp` from compatible catalog entries; preserve other settings.             |
-| `resync claude`                          | Choose Claude Code model slots; merge enabled MCP globally and disabled MCP for the current project.      |
-| `resync claude --init`                   | Clear settings-level Claude Code model overrides before selection; preserve other settings and merge MCP. |
-| `resync --all --init`                    | Apply every included destination's reset behavior. **Review destination files first.**                    |
-| `resync auto`                            | Import OpenCode, then merge into Pi, OpenCode, Zed, Antigravity CLI, and Crush.                           |
-| `resync auto --init`                     | Import OpenCode, then apply each of those five destinations' reset behavior. **Review files first.**      |
+| Command                                  | What happens                                                                                         |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `resync --all`                           | Merge into Pi, OpenCode, Zed, Antigravity CLI, and Crush. **Recommended first run.**                 |
+| `resync pi` / `opencode` / `zed` / `agy` | Merge into one destination.                                                                          |
+| `resync crush`                           | Merge compatible models and MCP into Crush's global `crush.json`.                                    |
+| `resync crush --init`                    | Replace Crush `providers` and `mcp` from compatible catalog entries; preserve other settings.        |
+| `resync claude`                          | Choose Claude Code model slots; merge enabled MCP globally and disabled MCP for the current project. |
+| `resync claude --init`                   | Clear settings-level model overrides; replace global and selected-project MCP entries.               |
+| `resync --all --init`                    | Apply every included destination's reset behavior. **Review destination files first.**               |
+| `resync auto`                            | Import OpenCode, then merge into Pi, OpenCode, Zed, Antigravity CLI, and Crush.                      |
+| `resync auto --init`                     | Import OpenCode, then apply each of those five destinations' reset behavior. **Review files first.** |
 
 `--init` is destination-specific:
 
-- **Pi:** Replaces its entire models file; MCP still merges.
-- **OpenCode:** Replaces providers only; MCP still merges.
-- **Zed:** Replaces its two compatible model families; MCP still merges.
-- **Crush:** Replaces `providers` and `mcp` with compatible entries; preserves all other top-level settings. If no compatible MCP servers exist, it leaves `mcp` unchanged.
-- **Claude Code:** Clears `env.ANTHROPIC_MODEL` and `env.ANTHROPIC_DEFAULT_*_MODEL` in settings before setting selected models and endpoint; MCP still merges.
+- **Pi:** Replaces its entire models file and `mcpServers` in its MCP file; preserves other MCP file settings.
+- **OpenCode:** Replaces `providers` and `mcp.servers`; preserves other settings, including MCP options.
+- **Zed:** Replaces its two compatible model families and `context_servers`; preserves other settings.
+- **Crush:** Replaces `providers` and `mcp`; preserves other top-level settings, including `lsp`.
+- **Claude Code:** Clears `env.ANTHROPIC_MODEL` and `env.ANTHROPIC_DEFAULT_*_MODEL` before setting selected models and endpoint. Replaces user-scope `mcpServers` and selected-project `mcpServers` and `disabledMcpServers`; preserves other projects and project preferences.
 - **Antigravity CLI:** Replaces its entire MCP config.
+
+Pi, OpenCode, Zed, Crush, and Claude Code leave existing MCP configuration unchanged if the catalog has no compatible servers; `--init` will not erase it by accident. Antigravity CLI instead reports an error if its catalog has no compatible servers.
 
 If import fails during `resync auto` or `resync auto --init`, no destination sync starts. Otherwise, either command attempts all five destinations and reports failures by name; earlier destinations may already be updated. `--all` also attempts all five destinations but does not import first. Claude Code is excluded from `--all` and `auto` because model selection requires an interactive prompt.
 
@@ -101,7 +103,7 @@ Run `resync claude` in a terminal. When more than one eligible Anthropic-compati
 
 All slots share **one** `ANTHROPIC_BASE_URL` and credential. Models on different provider endpoints need a routing gateway. Model and endpoint settings go to `~/.claude/settings.json`; configure Claude Code credentials separately. An existing `env.ANTHROPIC_MODEL` takes precedence over `settings.model` in merge mode. Use `--init` to clear settings-level overrides; environment variables set outside settings can still override slots.
 
-Enabled MCP servers merge into user scope (`~/.claude.json` top-level `mcpServers`). Disabled servers go only into the current project's local scope (`~/.claude.json` under `projects[<path>].mcpServers` and `disabledMcpServers`): they appear in `/mcp` but do not connect in that project, and are not installed globally or disabled elsewhere. Project scope defaults to the current Git root, or the working directory outside Git. Override it with `--claude-project`; use `--mcp`, `--claude-settings`, and `--claude-mcp` for other paths. Both merge and `--init` preserve unrelated MCP entries and project preferences.
+Enabled MCP servers merge into user scope (`~/.claude.json` top-level `mcpServers`). Disabled servers go only into the current project's local scope (`~/.claude.json` under `projects[<path>].mcpServers` and `disabledMcpServers`): they appear in `/mcp` but do not connect in that project, and are not installed globally or disabled elsewhere. Project scope defaults to the current Git root, or the working directory outside Git. Override it with `--claude-project`; use `--mcp`, `--claude-settings`, and `--claude-mcp` for other paths. Normal sync preserves unrelated MCP entries; `--init` replaces MCP in the user and selected-project scopes, but preserves other projects and project preferences.
 
 Remote MCP URLs can use Claude Code environment references such as `${MCP_BASE_URL:-https://example.com}/mcp`. An empty or incompatible MCP catalog leaves Claude Code MCP config unchanged and prints a warning. After syncing, run `claude mcp list` or inspect `/mcp`; restart Claude Code if it was already open.
 

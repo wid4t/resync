@@ -30,7 +30,7 @@ func TestToOpenCodeInitAndMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	original := `{
-		// Existing settings and MCP servers survive --init.
+		// Existing non-provider settings survive --init; MCP servers are replaced.
 		"theme": "dark",
 		"providers": {"old":{"package":"old"}},
 		"mcp": {"timeout":{"startup":10000},"servers":{"existing":{"type":"remote","url":"https://existing.example/mcp"}}},
@@ -60,8 +60,8 @@ func TestToOpenCodeInitAndMerge(t *testing.T) {
 	if config.Schema != "https://opencode.ai/config.json" || config.Theme != "dark" || len(config.Providers) != 3 || config.Providers["old"] != nil {
 		t.Fatalf("--init did not replace providers or preserve settings: %s", data)
 	}
-	if config.MCP.Timeout["startup"] != 10000 || len(config.MCP.Servers) != 3 || config.MCP.Servers["extension-only"] != nil {
-		t.Fatalf("MCP merge lost existing server or imported extension: %s", data)
+	if config.MCP.Timeout["startup"] != 10000 || len(config.MCP.Servers) != 2 || config.MCP.Servers["existing"] != nil || config.MCP.Servers["extension-only"] != nil {
+		t.Fatalf("MCP init did not replace servers or preserve timeout: %s", data)
 	}
 	var provider struct {
 		Package  string            `json:"package"`
@@ -108,6 +108,9 @@ func TestToOpenCodeInitAndMerge(t *testing.T) {
 	data, err = os.ReadFile(configPath)
 	if err != nil || !json.Valid(data) {
 		t.Fatalf("merge produced invalid config: %s, %v", data, err)
+	}
+	if err := json.Unmarshal(data, &config); err != nil || len(config.MCP.Servers) != 2 {
+		t.Fatalf("merge produced unexpected MCP servers: %s, %v", data, err)
 	}
 }
 

@@ -188,8 +188,8 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 	if err := json.Unmarshal(data, &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Theme != "dark" || len(result.LanguageModels.Anthropic) != 1 || len(result.LanguageModels.OpenAI) != 1 || result.LanguageModels.Other == nil || len(result.ContextServers) != 2 || result.ContextServers["tool"] == nil {
-		t.Fatalf("Zed --init did not preserve unrelated settings or merge MCP: %s", data)
+	if result.Theme != "dark" || len(result.LanguageModels.Anthropic) != 1 || len(result.LanguageModels.OpenAI) != 1 || result.LanguageModels.Other == nil || len(result.ContextServers) != 1 || result.ContextServers["tool"] == nil || result.ContextServers["existing"] != nil {
+		t.Fatalf("Zed --init did not preserve unrelated settings or replace MCP: %s", data)
 	}
 	var anthropicConfig struct {
 		Models []struct {
@@ -289,8 +289,15 @@ func TestToZedSkipsDisabledMCPInBothModes(t *testing.T) {
 			if init {
 				wantProviders = 1
 			}
-			if len(result.LanguageModels.OpenAI) != wantProviders || result.LanguageModels.OpenAI["new"] == nil || len(result.ContextServers) != 3 || result.ContextServers["also-disabled"] != nil || !strings.Contains(string(result.ContextServers["disabled"]), "original-tool") || !strings.Contains(string(result.ContextServers["active"]), "active-tool") {
+			wantServers := 3
+			if init {
+				wantServers = 1
+			}
+			if len(result.LanguageModels.OpenAI) != wantProviders || result.LanguageModels.OpenAI["new"] == nil || len(result.ContextServers) != wantServers || result.ContextServers["also-disabled"] != nil || !strings.Contains(string(result.ContextServers["active"]), "active-tool") {
 				t.Fatalf("disabled server blocked sync or changed existing entry: %s", data)
+			}
+			if init && (result.ContextServers["disabled"] != nil || result.ContextServers["existing"] != nil) || !init && !strings.Contains(string(result.ContextServers["disabled"]), "original-tool") {
+				t.Fatalf("wrong Zed MCP init/merge behavior: %s", data)
 			}
 		})
 	}

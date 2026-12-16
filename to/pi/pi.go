@@ -51,7 +51,7 @@ func SyncModels(catalogPath, piPath string, init bool) error {
 	return shared.WriteJSON(piPath, pi)
 }
 
-func SyncMCP(mcpPath, piPath string) error {
+func SyncMCP(mcpPath, piPath string, init bool) error {
 	catalog, err := shared.ReadMCP(mcpPath)
 	if err != nil {
 		return err
@@ -78,7 +78,7 @@ func SyncMCP(mcpPath, piPath string) error {
 		return fmt.Errorf("read Pi MCP config: %w", err)
 	}
 	servers := make(map[string]json.RawMessage)
-	if raw, exists := pi["mcpServers"]; exists {
+	if raw, exists := pi["mcpServers"]; exists && !init {
 		if err := json.Unmarshal(raw, &servers); err != nil || servers == nil {
 			return fmt.Errorf("parse Pi MCP servers: expected JSON object: %v", err)
 		}
