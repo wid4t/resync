@@ -15,7 +15,10 @@ func WriteJSON(path string, value any) error {
 	if err != nil {
 		return err
 	}
-	data = append(data, '\n')
+	return WriteConfig(path, append(data, '\n'))
+}
+
+func WriteConfig(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}

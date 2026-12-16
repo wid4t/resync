@@ -2,7 +2,7 @@
 
 **One catalog. Your AI models and MCP servers, across your tools.**
 
-Set up compatible providers and MCP servers in OpenCode, import them once, then sync them to **Pi, OpenCode, Zed, Crush, Claude Code, and Antigravity CLI**. No more copying the same configuration by hand.
+Set up compatible providers and MCP servers in OpenCode, import them once, then sync them to **Pi, OpenCode, Zed, Crush, Claude Code, Codex, and Antigravity CLI**. No more copying the same configuration by hand.
 
 ```sh
 resync get      # OpenCode → shared catalogs
@@ -75,8 +75,8 @@ The catalogs are ordinary JSON files: edit them directly or add providers from o
 | `resync claude`                          | Choose Claude Code model slots; merge enabled MCP globally and disabled MCP for the current project. |
 | `resync claude --init`                   | Clear settings-level model overrides; replace global and selected-project MCP entries.               |
 | `resync --all --init`                    | Apply every included destination's reset behavior. **Review destination files first.**               |
-| `resync auto`                            | Import OpenCode, then merge into Pi, OpenCode, Zed, Antigravity CLI, and Crush.                      |
-| `resync auto --init`                     | Import OpenCode, then apply each of those five destinations' reset behavior. **Review files first.** |
+| `resync auto`                            | Import OpenCode, then merge into Pi, OpenCode, Zed, Antigravity CLI, Crush, and Codex.               |
+| `resync auto --init`                     | Import OpenCode, then apply each of those six destinations' reset behavior. **Review files first.**  |
 
 `--init` is destination-specific:
 
@@ -89,7 +89,29 @@ The catalogs are ordinary JSON files: edit them directly or add providers from o
 
 Pi, OpenCode, Zed, Crush, and Claude Code leave existing MCP configuration unchanged if the catalog has no compatible servers; `--init` will not erase it by accident. Antigravity CLI instead reports an error if its catalog has no compatible servers.
 
-If import fails during `resync auto` or `resync auto --init`, no destination sync starts. Otherwise, either command attempts all five destinations and reports failures by name; earlier destinations may already be updated. `--all` also attempts all five destinations but does not import first. Claude Code is excluded from `--all` and `auto` because model selection requires an interactive prompt.
+If import fails during `resync auto` or `resync auto --init`, no destination sync starts. Otherwise, either command attempts all six destinations and reports failures by name; earlier destinations may already be updated. `--all` attempts the original five destinations without importing first or syncing Codex. Claude Code is excluded from `--all` and `auto` because model selection requires an interactive prompt.
+
+### Codex: Responses providers and MCP
+
+```sh
+resync codex
+resync codex --init
+resync codex default
+```
+
+`auto` includes Codex; `--all` does not. Sync targets `~/.codex/config.toml` (or `$CODEX_HOME/config.toml`). Override with `--codex-config`; use `--models` and `--mcp` to select catalogs.
+
+Merge keeps unrelated entries and replaces same-name providers and MCP servers. `--init` replaces `[model_providers]` and `[mcp_servers]` when their respective catalog has compatible entries. It retains existing providers referenced by `model_provider` or `[profiles]` unless replaced by a same-name catalog entry. Other settings stay intact, but TOML comments and formatting are not preserved.
+
+Only OpenAI Responses providers sync. Built-in provider names are prefixed with `resync-` to avoid conflicts. API key references such as `$MY_API_KEY` become `env_key`; literal provider API keys are not copied. `resync codex`, `resync codex --init`, `resync auto`, and `resync auto --init` also activate a picker catalog. Sync uses the current `model_provider` if it is in the compatible catalog, otherwise it uses the sole compatible provider. With multiple candidates and no match, the existing selection stays unchanged; set `model_provider` to your preferred ID and sync again. Without a compatible provider, sync leaves model settings unchanged.
+
+Sync automatically generates `resync-active-model-catalog.json` beside `config.toml` and replaces the top-level `model_provider`, `model`, `model_catalog_json`, and `model_reasoning_effort` settings. It keeps the current model if present in the selected catalog, otherwise picks the first model. Generated catalogs do not advertise reasoning levels, so sync sets the effort to `none`.
+
+Run `resync auto` (or `resync get` followed by `resync codex`), then restart Codex and run `/model`. The generated catalog replaces the built-in picker list; it does not add to it. Set the provider's API key environment variable before launching Codex.
+
+`resync codex default` clears the top-level model, provider, picker catalog, and reasoning effort overrides so Codex falls back to its defaults. It preserves MCP servers, custom provider definitions, profiles, and generated catalog files. Restart Codex to apply the reset. A later sync can activate a custom catalog again.
+
+Compatible stdio and Streamable HTTP MCP servers sync. Disabled entries stay disabled; incompatible transports and unsupported environment substitutions are skipped. MCP literal `env` and `headers` values can contain secrets; prefer environment references where supported.
 
 ### Crush: providers and MCP
 

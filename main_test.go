@@ -158,6 +158,7 @@ func isolatedHome(t *testing.T) string {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
 	return home
 }
 
@@ -273,7 +274,7 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(openPath), 0700); err != nil {
 		t.Fatal(err)
 	}
-	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000,"output":4096}}}},"commandcode-anthropic":{"package":"@opencode/ai/providers/anthropic-compatible","settings":{"baseURL":"https://api.commandcode.ai/provider/v1"},"models":{"claude":{"limit":{"context":128000,"output":4096}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
+	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible/responses","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000,"output":4096}}}},"commandcode-anthropic":{"package":"@opencode/ai/providers/anthropic-compatible","settings":{"baseURL":"https://api.commandcode.ai/provider/v1"},"models":{"claude":{"limit":{"context":128000,"output":4096}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
 	if err := os.WriteFile(openPath, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -293,12 +294,14 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
+	codexPath := seedAutoCodex(t, home)
 	if err := run([]string{"auto", "--init"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 5 {
 		t.Fatalf("auto did not import before syncing all destinations including Crush: %s", out.String())
 	}
+	assertAutoCodex(t, codexPath, false)
 	catalog, err := readCatalog(filepath.Join(home, ".config", "resync", "models.json"))
 	if err != nil || len(catalog.Providers) != 2 {
 		t.Fatalf("auto did not import providers: %+v, %v", catalog, err)
@@ -348,7 +351,7 @@ func TestAutoMergesExistingDestinations(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(openPath), 0700); err != nil {
 		t.Fatal(err)
 	}
-	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000,"output":4096}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
+	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible/responses","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000,"output":4096}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
 	if err := os.WriteFile(openPath, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -368,9 +371,11 @@ func TestAutoMergesExistingDestinations(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
+	codexPath := seedAutoCodex(t, home)
 	if err := run([]string{"auto"}, &out); err != nil {
 		t.Fatal(err)
 	}
+	assertAutoCodex(t, codexPath, true)
 	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 5 {
 		t.Fatalf("auto did not import before syncing all destinations: %s", out.String())
 	}
@@ -383,6 +388,30 @@ func TestAutoMergesExistingDestinations(t *testing.T) {
 	data, err := os.ReadFile(crushPath)
 	if err != nil || !strings.Contains(string(data), `"gateway"`) || !strings.Contains(string(data), `"tool"`) || !strings.Contains(string(data), `"debug"`) {
 		t.Fatalf("auto did not merge Crush provider, MCP, and options: %s, %v", data, err)
+	}
+}
+
+func seedAutoCodex(t *testing.T, home string) string {
+	t.Helper()
+	path := filepath.Join(home, ".codex", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("model = \"keep\"\n[mcp_servers.old]\ncommand = \"old\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func assertAutoCodex(t *testing.T, path string, keepOld bool) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !strings.Contains(text, "[mcp_servers.tool]") || !strings.Contains(text, `model = "model"`) || !strings.Contains(text, `model_provider = "gateway"`) || !strings.Contains(text, `resync-active-model-catalog.json`) || strings.Contains(text, "[mcp_servers.old]") != keepOld {
+		t.Fatalf("unexpected Codex config (keepOld=%v): %s", keepOld, text)
 	}
 }
 

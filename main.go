@@ -16,13 +16,14 @@ import (
 	"resync/shared"
 	"resync/to/antigravity"
 	"resync/to/claude"
+	"resync/to/codex"
 	"resync/to/crush"
 	"resync/to/opencode"
 	"resync/to/pi"
 	tozed "resync/to/zed"
 )
 
-var version = "v0.1.6"
+var version = "v0.1.7"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -214,6 +215,62 @@ func newRootCommand() (*cobra.Command, error) {
 	toCrush.Flags().BoolVar(&crushInit, "init", false, "replace Crush providers and compatible MCP entries instead of merging")
 	root.AddCommand(toCrush)
 
+	codexHome := os.Getenv("CODEX_HOME")
+	if codexHome == "" {
+		codexHome = filepath.Join(home, ".codex")
+	}
+	var codexModels, codexMCP, codexConfig string
+	var codexInit bool
+	toCodex := &cobra.Command{
+		Use: "codex", Short: "Sync Responses providers and MCP servers to Codex", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if codexMCP == "" {
+				codexMCP = filepath.Join(filepath.Dir(codexModels), "mcp.json")
+			}
+			if err := codex.Sync(codexModels, codexMCP, codexConfig, codexInit, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Checked Codex providers and MCP servers in", codexConfig)
+			return nil
+		},
+	}
+	toCodex.Flags().StringVar(&codexModels, "models", catalogPath, "shared model catalog file")
+	toCodex.Flags().StringVar(&codexMCP, "mcp", "", "shared MCP catalog (defaults beside models)")
+	toCodex.PersistentFlags().StringVar(&codexConfig, "codex-config", filepath.Join(codexHome, "config.toml"), "Codex user config file")
+	toCodex.Flags().BoolVar(&codexInit, "init", false, "replace Codex provider and MCP tables when compatible entries exist")
+	var codexCatalogModels string
+	toCodexCatalog := &cobra.Command{
+		Use: "catalog <provider>", Short: "Export one Responses provider's models for the Codex picker", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			path, err := filepath.Abs(filepath.Join(codexHome, "resync-model-catalog.json"))
+			if err != nil {
+				return err
+			}
+			if err := codex.WriteModelCatalog(codexCatalogModels, path, args[0]); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Wrote Codex model catalog to", filepath.ToSlash(path))
+			return nil
+		},
+	}
+	toCodexCatalog.Flags().StringVar(&codexCatalogModels, "models", catalogPath, "shared model catalog file")
+	toCodex.AddCommand(toCodexCatalog, &cobra.Command{
+		Use: "default", Short: "Restore Codex model and provider defaults without changing MCP", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			changed, err := codex.ResetModelDefaults(codexConfig)
+			if err != nil {
+				return err
+			}
+			if changed {
+				fmt.Fprintln(cmd.OutOrStdout(), "Reset Codex model and provider overrides in", codexConfig)
+			} else {
+				fmt.Fprintln(cmd.OutOrStdout(), "No Codex model or provider overrides to reset in", codexConfig)
+			}
+			return nil
+		},
+	})
+	root.AddCommand(toCodex)
+
 	var agyMCP, agyTarget string
 	var agyInit bool
 	toAgy := &cobra.Command{
@@ -235,10 +292,11 @@ func newRootCommand() (*cobra.Command, error) {
 	var all, allInit bool
 	root.Flags().BoolVar(&all, "all", false, "sync shared catalogs into Pi, OpenCode, Zed, Antigravity CLI, and Crush")
 	root.Flags().BoolVar(&allInit, "init", false, "use each destination's --init behavior with --all")
-	syncAll := func(cmd *cobra.Command, init bool) error {
-		piInit, openInit, targetZedInit, agyInit, crushInit = init, init, init, init, init
+	syncAll := func(cmd *cobra.Command, init bool, extra ...*cobra.Command) error {
+		piInit, openInit, targetZedInit, agyInit, crushInit, codexInit = init, init, init, init, init, init
 		var failures []error
-		for _, target := range []*cobra.Command{toPi, toOpenCode, toZed, toAgy, toCrush} {
+		targets := append([]*cobra.Command{toPi, toOpenCode, toZed, toAgy, toCrush}, extra...)
+		for _, target := range targets {
 			if err := target.RunE(cmd, nil); err != nil {
 				failures = append(failures, fmt.Errorf("%s: %w", target.Name(), err))
 			}
@@ -263,12 +321,12 @@ func newRootCommand() (*cobra.Command, error) {
 	root.AddCommand(update)
 	var autoInit bool
 	auto := &cobra.Command{
-		Use: "auto", Short: "Import OpenCode then sync every destination", Args: cobra.NoArgs,
+		Use: "auto", Short: "Import OpenCode then sync non-interactive destinations, including Codex", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := fromOpenCode.RunE(cmd, nil); err != nil {
 				return fmt.Errorf("opencode import: %w", err)
 			}
-			return syncAll(cmd, autoInit)
+			return syncAll(cmd, autoInit, toCodex)
 		},
 	}
 	auto.Flags().BoolVar(&autoInit, "init", false, "use each destination's --init behavior after importing OpenCode")
