@@ -127,17 +127,14 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 			warnings = append(warnings, fmt.Sprintf("skipping MCP server %q (no command or url)", server.Name))
 			continue
 		}
-		if config.Disabled || config.Enabled != nil && !*config.Enabled {
-			warnings = append(warnings, fmt.Sprintf("skipping disabled MCP server %q (Zed custom server settings cannot represent disabled state; existing Zed entry unchanged)", server.Name))
-			continue
-		}
+
 		if config.Command != "" && config.URL != "" {
 			return nil, nil, fmt.Errorf("MCP server %q has both command and url", server.Name)
 		}
 		if _, exists := servers[server.Name]; exists {
 			return nil, nil, fmt.Errorf("duplicate MCP server %q", server.Name)
 		}
-		target := make(map[string]any)
+		target := map[string]any{"enabled": !config.Disabled && (config.Enabled == nil || *config.Enabled)}
 		if config.Command != "" {
 			target["command"] = config.Command
 			if len(config.Args) > 0 {

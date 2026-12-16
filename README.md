@@ -82,7 +82,7 @@ The catalogs are ordinary JSON files: edit them directly or add providers from o
 
 - **Pi:** Replaces its entire models file and `mcpServers` in its MCP file; preserves other MCP file settings.
 - **OpenCode:** Replaces `providers` and `mcp.servers`; preserves other settings, including MCP options.
-- **Zed:** Replaces its two compatible model families and `context_servers`; preserves other settings.
+- **Zed:** Replaces its two compatible model families and `context_servers`; preserves other settings. Compatible disabled MCP servers stay disabled (`enabled: false`).
 - **Crush:** Replaces `providers` and `mcp`; preserves other top-level settings, including `lsp`.
 - **Claude Code:** Clears `env.ANTHROPIC_MODEL` and `env.ANTHROPIC_DEFAULT_*_MODEL` before setting selected models and endpoint. Replaces user-scope `mcpServers` and selected-project `mcpServers` and `disabledMcpServers`; preserves other projects and project preferences.
 - **Antigravity CLI:** Replaces its entire MCP config.
@@ -110,7 +110,7 @@ Remote MCP URLs can use Claude Code environment references such as `${MCP_BASE_U
 ## Know the limits
 
 - **Provider support:** OpenCode import supports compatible OpenAI Chat, OpenAI Responses, and Anthropic providers. Built-in or unsupported providers are skipped. Provider-specific options, aliases, OAuth, and detailed reasoning options do not carry over.
-- **Destination support:** Zed requires a positive context limit. Crush requires positive context and output limits and has no pricing data in the shared catalog. Disabled or extension-only MCP servers are skipped where the destination cannot represent them; resync does not silently enable them. Claude Code accepts Anthropic Messages-compatible providers, not OpenAI-only endpoints, and syncs selected slots rather than a provider list. Antigravity CLI accepts MCP only.
+- **Destination support:** Zed requires a positive context limit. Crush requires positive context and output limits and has no pricing data in the shared catalog. Zed and Crush preserve disabled MCP servers; destinations that cannot represent disabled state skip them rather than enabling them. Extension-only MCP servers are skipped where the destination cannot represent them. Claude Code accepts Anthropic Messages-compatible providers, not OpenAI-only endpoints, and syncs selected slots rather than a provider list. Antigravity CLI accepts MCP only.
 - **Credentials:** Zed API keys belong in its keychain or environment, never its `settings.json`. Configure Claude Code's `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, or authentication helper separately. Pi, OpenCode, and Crush need working credentials or environment variables. Shared MCP `env` and `headers` may contain secrets: review catalogs before sharing. New files use mode `0600`; Windows ACLs and existing permissions may differ.
 - **Existing files:** Matching entries can change in merge mode; `--init` can discard settings as listed above. Rewriting JSONC removes comments. Check destination files after syncing.
 - **MCP compatibility:** Pi and Antigravity CLI support compatible stdio or remote servers. Other destinations also skip entries they cannot represent. Remote OAuth servers may need sign-in again.

@@ -240,7 +240,7 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 	}
 }
 
-func TestToZedSkipsDisabledMCPInBothModes(t *testing.T) {
+func TestToZedPreservesDisabledMCPInBothModes(t *testing.T) {
 	for _, init := range []bool{false, true} {
 		label := "merge"
 		if init {
@@ -258,10 +258,11 @@ func TestToZedSkipsDisabledMCPInBothModes(t *testing.T) {
 				{Name: "disabled", Config: json.RawMessage(`{"command":"disabled-tool","enabled":false}`)},
 				{Name: "also-disabled", Config: json.RawMessage(`{"command":"other-tool","disabled":true}`)},
 				{Name: "active", Config: json.RawMessage(`{"command":"active-tool"}`)},
+				{Name: "remote-disabled", Config: json.RawMessage(`{"url":"https://example.com/mcp","enabled":false}`)},
 			}}); err != nil {
 				t.Fatal(err)
 			}
-			original := `{"language_models":{"openai_compatible":{"old":{"api_url":"https://old.example"}}},"context_servers":{"disabled":{"command":"original-tool"},"existing":{"command":"existing-tool"}}}`
+			original := `{"language_models":{"openai_compatible":{"old":{"api_url":"https://old.example"}}},"context_servers":{"disabled":{"command":"original-tool"},"active":{"command":"old-active","enabled":false},"existing":{"command":"existing-tool"}}}`
 			if err := os.WriteFile(settings, []byte(original), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -289,14 +290,27 @@ func TestToZedSkipsDisabledMCPInBothModes(t *testing.T) {
 			if init {
 				wantProviders = 1
 			}
-			wantServers := 3
+			wantServers := 5
 			if init {
-				wantServers = 1
+				wantServers = 4
 			}
-			if len(result.LanguageModels.OpenAI) != wantProviders || result.LanguageModels.OpenAI["new"] == nil || len(result.ContextServers) != wantServers || result.ContextServers["also-disabled"] != nil || !strings.Contains(string(result.ContextServers["active"]), "active-tool") {
-				t.Fatalf("disabled server blocked sync or changed existing entry: %s", data)
+			if len(result.LanguageModels.OpenAI) != wantProviders || result.LanguageModels.OpenAI["new"] == nil || len(result.ContextServers) != wantServers {
+				t.Fatalf("wrong Zed provider or MCP count: %s", data)
 			}
-			if init && (result.ContextServers["disabled"] != nil || result.ContextServers["existing"] != nil) || !init && !strings.Contains(string(result.ContextServers["disabled"]), "original-tool") {
+			for name, expected := range map[string]bool{"disabled": false, "also-disabled": false, "remote-disabled": false, "active": true} {
+				var server struct {
+					Command string `json:"command"`
+					URL     string `json:"url"`
+					Enabled *bool  `json:"enabled"`
+				}
+				if err := json.Unmarshal(result.ContextServers[name], &server); err != nil || server.Enabled == nil || *server.Enabled != expected {
+					t.Fatalf("MCP server %q has incorrect enabled state: %s, %v", name, data, err)
+				}
+				if name == "active" && server.Command != "active-tool" || name == "disabled" && server.Command != "disabled-tool" || name == "remote-disabled" && server.URL != "https://example.com/mcp" {
+					t.Fatalf("MCP server %q has incorrect config: %s", name, data)
+				}
+			}
+			if init && result.ContextServers["existing"] != nil || !init && result.ContextServers["existing"] == nil {
 				t.Fatalf("wrong Zed MCP init/merge behavior: %s", data)
 			}
 		})

@@ -204,7 +204,10 @@ func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 	if err := writeJSON(filepath.Join(sharedDir, "models.json"), Catalog{Version: 1, Providers: []Provider{{Name: "gateway", API: "openai-completions", BaseURL: "https://example.com/v1", Models: []Model{{ID: "model", ContextWindow: 128000, MaxTokens: 4096}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeJSON(filepath.Join(sharedDir, "mcp.json"), MCPCatalog{Version: 1, Servers: []MCPServer{{Name: "tool", Config: json.RawMessage(`{"command":"npx"}`)}}}); err != nil {
+	if err := writeJSON(filepath.Join(sharedDir, "mcp.json"), MCPCatalog{Version: 1, Servers: []MCPServer{
+		{Name: "tool", Config: json.RawMessage(`{"command":"npx"}`)},
+		{Name: "disabled", Config: json.RawMessage(`{"command":"off","enabled":false}`)},
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	piPath := filepath.Join(home, ".pi", "agent", "models.json")
@@ -243,7 +246,7 @@ func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 		{piPath, []string{`"old"`, `"modelOverrides"`}, []string{`"gateway"`}},
 		{piMCPPath, []string{`"existing"`}, []string{`"tool"`, `"otherSetting": true`}},
 		{openPath, []string{`"old":`, `"existing"`}, []string{`"gateway"`, `"theme": "dark"`, `"tool"`}},
-		{zedPath, []string{`"old":`, `"existing"`}, []string{`"gateway"`, `"theme": "dark"`, `"tool"`, `"other"`}},
+		{zedPath, []string{`"old":`, `"existing"`}, []string{`"gateway"`, `"theme": "dark"`, `"tool"`, `"other"`, `"disabled"`, `"enabled": false`}},
 		{agyPath, []string{`"old"`, `"otherSetting"`}, []string{`"tool"`}},
 		{crushPath, []string{`"old"`}, []string{`"gateway"`, `"tool"`, `"gopls"`}},
 	} {
