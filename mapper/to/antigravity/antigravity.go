@@ -13,18 +13,17 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 	var warnings []string
 	for _, server := range catalog.Servers {
 		var source struct {
-			Command        string            `json:"command"`
-			Args           []string          `json:"args"`
-			Env            map[string]string `json:"env"`
-			Cwd            string            `json:"cwd"`
-			URL            string            `json:"url"`
-			ServerURL      string            `json:"serverUrl"`
-			Headers        map[string]string `json:"headers"`
-			Enabled        *bool             `json:"enabled"`
-			Disabled       bool              `json:"disabled"`
-			Timeout        *int              `json:"timeout"`
-			TimeoutSeconds *int              `json:"timeoutSeconds"`
-			OAuth          json.RawMessage   `json:"oauth"`
+			Command   string            `json:"command"`
+			Args      []string          `json:"args"`
+			Env       map[string]string `json:"env"`
+			Cwd       string            `json:"cwd"`
+			URL       string            `json:"url"`
+			ServerURL string            `json:"serverUrl"`
+			Headers   map[string]string `json:"headers"`
+
+			Timeout        *int            `json:"timeout"`
+			TimeoutSeconds *int            `json:"timeoutSeconds"`
+			OAuth          json.RawMessage `json:"oauth"`
 		}
 		if err := json.Unmarshal(server.Config, &source); err != nil {
 			return nil, nil, fmt.Errorf("MCP server %q: %w", server.Name, err)
@@ -49,7 +48,7 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 		if _, exists := servers[server.Name]; exists {
 			return nil, nil, fmt.Errorf("duplicate MCP server %q", server.Name)
 		}
-		target := make(map[string]any)
+		target := map[string]any{"disabled": true}
 		if source.Command != "" {
 			target["command"] = source.Command
 			if len(source.Args) > 0 {
@@ -70,9 +69,7 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 				target["oauth"] = source.OAuth
 			}
 		}
-		if source.Disabled || source.Enabled != nil && !*source.Enabled {
-			target["disabled"] = true
-		}
+
 		if source.TimeoutSeconds != nil {
 			target["timeoutSeconds"] = *source.TimeoutSeconds
 		} else if source.Timeout != nil {

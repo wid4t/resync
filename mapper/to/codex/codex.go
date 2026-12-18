@@ -78,8 +78,6 @@ func MCP(catalog shared.MCPCatalog) (map[string]any, []string, error) {
 			ServerURL string            `json:"serverUrl"`
 			Type      string            `json:"type"`
 			Headers   map[string]string `json:"headers"`
-			Enabled   *bool             `json:"enabled"`
-			Disabled  bool              `json:"disabled"`
 		}
 		if err := json.Unmarshal(server.Config, &source); err != nil {
 			return nil, nil, fmt.Errorf("MCP server %q: %w", server.Name, err)
@@ -104,9 +102,7 @@ func MCP(catalog shared.MCPCatalog) (map[string]any, []string, error) {
 		if _, exists := entries[server.Name]; exists {
 			return nil, nil, fmt.Errorf("duplicate MCP server %q", server.Name)
 		}
-		if source.Disabled || source.Enabled != nil && !*source.Enabled {
-			fields["enabled"] = false
-		}
+		fields["enabled"] = false
 		entries[server.Name] = fields
 	}
 	return entries, warnings, nil

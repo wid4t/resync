@@ -119,7 +119,6 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 			Env     map[string]string `json:"env"`
 			URL     string            `json:"url"`
 			Headers map[string]string `json:"headers"`
-			Enabled *bool             `json:"enabled"`
 		}
 		if err := json.Unmarshal(server.Config, &source); err != nil {
 			return nil, nil, fmt.Errorf("MCP server %q: %w", server.Name, err)
@@ -135,7 +134,7 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 			warnings = append(warnings, fmt.Sprintf("skipping MCP server %q (unsupported type %q)", server.Name, source.Type))
 			continue
 		}
-		mapped := make(map[string]any)
+		mapped := map[string]any{"disabled": true}
 		if source.Command != "" {
 			if source.Type == "http" || source.Type == "sse" {
 				return nil, nil, fmt.Errorf("MCP server %q: remote type requires url", server.Name)
@@ -161,9 +160,7 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 				mapped["headers"] = source.Headers
 			}
 		}
-		if source.Enabled != nil && !*source.Enabled {
-			mapped["disabled"] = true
-		}
+
 		payload, err := json.Marshal(mapped)
 		if err != nil {
 			return nil, nil, err

@@ -302,6 +302,7 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 		t.Fatalf("auto did not import before syncing all destinations including Crush: %s", out.String())
 	}
 	assertAutoCodex(t, codexPath, false)
+	assertAutoMCPDisabled(t, home)
 	catalog, err := readCatalog(filepath.Join(home, ".config", "resync", "models.json"))
 	if err != nil || len(catalog.Providers) != 2 {
 		t.Fatalf("auto did not import providers: %+v, %v", catalog, err)
@@ -351,17 +352,26 @@ func TestAutoMergesExistingDestinations(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(openPath), 0700); err != nil {
 		t.Fatal(err)
 	}
-	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible/responses","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000,"output":4096}}}}},"mcp":{"servers":{"tool":{"type":"local","command":["npx"]}}}}`
+	source := `{"providers":{"gateway":{"package":"@opencode/ai/providers/openai-compatible/responses","settings":{"baseURL":"https://example.com/v1"},"models":{"model":{"limit":{"context":128000,"output":4096}}}}},"mcp":{"servers":{"active":{"type":"local","command":["npx","active"],"disabled":false},"inactive":{"type":"local","command":["npx","inactive"],"disabled":true},"implicit":{"type":"local","command":["npx","implicit"]}}}}`
 	if err := os.WriteFile(openPath, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := writeJSON(filepath.Join(home, ".config", "resync", "mcp.json"), MCPCatalog{Version: 1, Servers: []MCPServer{
+		{Source: "zed", Name: "tool", Config: json.RawMessage(`{"command":"npx"}`)},
+	}}); err != nil {
+		t.Fatal(err)
+	}
 	piPath := filepath.Join(home, ".pi", "agent", "models.json")
+	piMCPPath := filepath.Join(home, ".pi", "agent", "mcp.json")
+	zedPath := filepath.Join(home, "AppData", "Roaming", "Zed", "settings.json")
 	agyPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
 	crushPath := filepath.Join(home, ".config", "crush", "crush.json")
 	for path, contents := range map[string]string{
 		piPath:    `{"providers":{"old":{"models":[{"id":"old"}]}}}`,
-		agyPath:   `{"mcpServers":{"old":{"command":"other"}},"otherSetting":true}`,
-		crushPath: `{"providers":{"old":{"type":"completions"}},"mcp":{"old":{"type":"stdio"}},"options":{"debug":true}}`,
+		piMCPPath: `{"mcpServers":{"active":{"command":"old","enabled":true},"inactive":{"command":"old","enabled":false},"implicit":{"command":"old"}}}`,
+		zedPath:   `{"context_servers":{"active":{"command":"old","enabled":true},"inactive":{"command":"old","enabled":false},"implicit":{"command":"old"}}}`,
+		agyPath:   `{"mcpServers":{"old":{"command":"other"},"active":{"command":"old","disabled":false},"inactive":{"command":"old","disabled":true},"implicit":{"command":"old"}},"otherSetting":true}`,
+		crushPath: `{"providers":{"old":{"type":"completions"}},"mcp":{"old":{"type":"stdio"},"active":{"type":"stdio","command":"old","disabled":true},"inactive":{"type":"stdio","command":"old","disabled":false},"implicit":{"type":"stdio","command":"old"}},"options":{"debug":true}}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
@@ -372,10 +382,22 @@ func TestAutoMergesExistingDestinations(t *testing.T) {
 	}
 	var out bytes.Buffer
 	codexPath := seedAutoCodex(t, home)
+	f, err := os.OpenFile(codexPath, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("[mcp_servers.active]\ncommand = \"old\"\nenabled = true\n[mcp_servers.inactive]\ncommand = \"old\"\nenabled = false\n[mcp_servers.implicit]\ncommand = \"old\"\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if err := run([]string{"auto"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	assertAutoCodex(t, codexPath, true)
+	assertAutoMCPDisabled(t, home)
+	assertAutoMCPPreservesStatus(t, home)
 	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 5 {
 		t.Fatalf("auto did not import before syncing all destinations: %s", out.String())
 	}

@@ -111,14 +111,13 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 			return nil, nil, fmt.Errorf("MCP server has empty name")
 		}
 		var config struct {
-			Command  string            `json:"command"`
-			Args     []string          `json:"args"`
-			Env      map[string]string `json:"env"`
-			URL      string            `json:"url"`
-			Headers  map[string]string `json:"headers"`
-			Enabled  *bool             `json:"enabled"`
-			Disabled bool              `json:"disabled"`
-			Cwd      string            `json:"cwd"`
+			Command string            `json:"command"`
+			Args    []string          `json:"args"`
+			Env     map[string]string `json:"env"`
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+
+			Cwd string `json:"cwd"`
 		}
 		if err := json.Unmarshal(server.Config, &config); err != nil {
 			return nil, nil, fmt.Errorf("MCP server %q: %w", server.Name, err)
@@ -134,7 +133,7 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 		if _, exists := servers[server.Name]; exists {
 			return nil, nil, fmt.Errorf("duplicate MCP server %q", server.Name)
 		}
-		target := map[string]any{"enabled": !config.Disabled && (config.Enabled == nil || *config.Enabled)}
+		target := map[string]any{"enabled": false}
 		if config.Command != "" {
 			target["command"] = config.Command
 			if len(config.Args) > 0 {

@@ -137,7 +137,7 @@ func TestSyncMergeAndInit(t *testing.T) {
 			models, mcp := incomingCatalogs()
 			modelsPath, mcpPath, configPath := codexFixtures(t, models, mcp, existingCodexConfig)
 			var out, warnings bytes.Buffer
-			if err := Sync(modelsPath, mcpPath, configPath, init, &out, &warnings); err != nil {
+			if err := Sync(modelsPath, mcpPath, configPath, init, false, &out, &warnings); err != nil {
 				t.Fatal(err)
 			}
 			got := readCodexConfig(t, configPath)
@@ -185,6 +185,72 @@ func TestSyncMergeAndInit(t *testing.T) {
 	}
 }
 
+func TestSyncPreserveMCPStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		init     bool
+		preserve bool
+	}{
+		{name: "preserve", preserve: true},
+		{name: "disabled"},
+		{name: "init", init: true, preserve: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mcp := shared.MCPCatalog{Version: 1}
+			for _, name := range []string{"enabled", "disabled", "absent", "invalid", "malformed", "new"} {
+				mcp.Servers = append(mcp.Servers, shared.MCPServer{Name: name, Config: json.RawMessage(`{"command":"new-command"}`)})
+			}
+			config := `
+[mcp_servers]
+malformed = "not a table"
+[mcp_servers.enabled]
+command = "old"
+enabled = true
+[mcp_servers.disabled]
+command = "old"
+enabled = false
+[mcp_servers.absent]
+command = "old"
+[mcp_servers.invalid]
+command = "old"
+enabled = "invalid"
+[mcp_servers.unrelated]
+command = "keep"
+enabled = true
+`
+			modelsPath, mcpPath, configPath := codexFixtures(t, shared.Catalog{Version: 1}, mcp, config)
+			if err := Sync(modelsPath, mcpPath, configPath, tc.init, tc.preserve, io.Discard, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			got, err := readConfig(configPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			servers := got["mcp_servers"].(map[string]any)
+			for _, name := range []string{"enabled", "disabled", "absent", "invalid", "malformed", "new"} {
+				server := servers[name].(map[string]any)
+				status, exists := server["enabled"]
+				wantExists := !(tc.preserve && !tc.init && name == "absent")
+				want := tc.preserve && !tc.init && name == "enabled"
+				if exists != wantExists || (exists && status != want) {
+					t.Errorf("%s enabled = %v, present = %v; want %v, present = %v", name, status, exists, want, wantExists)
+				}
+				if server["command"] != "new-command" {
+					t.Errorf("%s command = %v", name, server["command"])
+				}
+			}
+			unrelated, exists := servers["unrelated"]
+			if tc.init {
+				if exists {
+					t.Errorf("init retained unrelated server: %v", unrelated)
+				}
+			} else if !exists || unrelated.(map[string]any)["command"] != "keep" || unrelated.(map[string]any)["enabled"] != true {
+				t.Errorf("unrelated server = %v, present = %v", unrelated, exists)
+			}
+		})
+	}
+}
+
 func TestSyncInitLeavesEmptyCompatibleSections(t *testing.T) {
 	models, mcp := incomingCatalogs()
 	for _, tc := range []struct {
@@ -201,7 +267,7 @@ func TestSyncInitLeavesEmptyCompatibleSections(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			modelsPath, mcpPath, configPath := codexFixtures(t, tc.models, tc.mcp, existingCodexConfig)
 			var warnings bytes.Buffer
-			if err := Sync(modelsPath, mcpPath, configPath, true, io.Discard, &warnings); err != nil {
+			if err := Sync(modelsPath, mcpPath, configPath, true, false, io.Discard, &warnings); err != nil {
 				t.Fatal(err)
 			}
 			got := readCodexConfig(t, configPath)
@@ -220,7 +286,7 @@ func TestSyncMalformedTOMLNotOverwritten(t *testing.T) {
 		const malformed = "[model_providers\ninvalid = true\n"
 		modelsPath, mcpPath, configPath := codexFixtures(t, models, mcp, malformed)
 		var warnings bytes.Buffer
-		if err := Sync(modelsPath, mcpPath, configPath, init, io.Discard, &warnings); err == nil {
+		if err := Sync(modelsPath, mcpPath, configPath, init, false, io.Discard, &warnings); err == nil {
 			t.Errorf("init = %v: expected malformed TOML error", init)
 		}
 		got, err := os.ReadFile(configPath)

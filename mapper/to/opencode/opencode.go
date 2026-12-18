@@ -112,7 +112,6 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 			Cwd     string            `json:"cwd"`
 			URL     string            `json:"url"`
 			Headers map[string]string `json:"headers"`
-			Enabled *bool             `json:"enabled"`
 		}
 		if err := json.Unmarshal(server.Config, &source); err != nil {
 			return nil, nil, fmt.Errorf("MCP server %q: %w", server.Name, err)
@@ -160,9 +159,7 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 				target["headers"] = headers
 			}
 		}
-		if source.Enabled != nil && !*source.Enabled {
-			target["disabled"] = true
-		}
+		target["disabled"] = true
 		payload, err := json.Marshal(target)
 		if err != nil {
 			return nil, nil, err

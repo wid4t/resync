@@ -87,7 +87,7 @@ func TestToAntigravityRejectsEmptyCatalogWithoutChangingTarget(t *testing.T) {
 	if err := os.WriteFile(config, original, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := antigravity.Sync(filepath.Join(dir, "missing.json"), config, true); err == nil {
+	if err := antigravity.Sync(filepath.Join(dir, "missing.json"), config, true, false); err == nil {
 		t.Fatal("expected error for missing shared MCP servers")
 	}
 	data, err := os.ReadFile(config)

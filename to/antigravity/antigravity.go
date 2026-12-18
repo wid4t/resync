@@ -10,7 +10,7 @@ import (
 	"resync/shared"
 )
 
-func Sync(mcpPath, configPath string, init bool) error {
+func Sync(mcpPath, configPath string, init, preserveMCPStatus bool) error {
 	catalog, err := shared.ReadMCP(mcpPath)
 	if err != nil {
 		return err
@@ -41,8 +41,8 @@ func Sync(mcpPath, configPath string, init bool) error {
 			return fmt.Errorf("parse Antigravity MCP servers: expected JSON object: %v", err)
 		}
 	}
-	for name, value := range mapped {
-		servers[name] = value
+	if err := shared.MergeMCP(servers, mapped, "disabled", preserveMCPStatus); err != nil {
+		return err
 	}
 	config["mcpServers"], err = json.Marshal(servers)
 	if err != nil {

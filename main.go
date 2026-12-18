@@ -23,7 +23,7 @@ import (
 	tozed "resync/to/zed"
 )
 
-var version = "v0.1.7"
+var version = "v0.1.8"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -65,6 +65,7 @@ func newRootCommand() (*cobra.Command, error) {
 		return nil, err
 	}
 
+	var preserveMCPStatus bool
 	var piModels, piMCPSource, piModelsTarget, piMCPTarget string
 	var piInit bool
 	toPi := &cobra.Command{
@@ -76,7 +77,7 @@ func newRootCommand() (*cobra.Command, error) {
 			if err := pi.SyncModels(piModels, piModelsTarget, piInit); err != nil {
 				return err
 			}
-			if err := pi.SyncMCP(piMCPSource, piMCPTarget, piInit); err != nil {
+			if err := pi.SyncMCP(piMCPSource, piMCPTarget, piInit, preserveMCPStatus); err != nil {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Synced models into", piModelsTarget, "and MCP servers into", piMCPTarget)
@@ -124,7 +125,7 @@ func newRootCommand() (*cobra.Command, error) {
 			if openMCP == "" {
 				openMCP = filepath.Join(filepath.Dir(openModels), "mcp.json")
 			}
-			if err := opencode.Sync(openModels, openMCP, openConfig, openInit); err != nil {
+			if err := opencode.Sync(openModels, openMCP, openConfig, openInit, preserveMCPStatus); err != nil {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Synced models and MCP servers into", openConfig)
@@ -145,7 +146,7 @@ func newRootCommand() (*cobra.Command, error) {
 			if targetZedMCP == "" {
 				targetZedMCP = filepath.Join(filepath.Dir(targetZedModels), "mcp.json")
 			}
-			if err := tozed.Sync(targetZedModels, targetZedMCP, targetZedSettings, targetZedInit); err != nil {
+			if err := tozed.Sync(targetZedModels, targetZedMCP, targetZedSettings, targetZedInit, preserveMCPStatus); err != nil {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Synced models and MCP servers into", targetZedSettings)
@@ -202,7 +203,7 @@ func newRootCommand() (*cobra.Command, error) {
 			if crushMCP == "" {
 				crushMCP = filepath.Join(filepath.Dir(crushModels), "mcp.json")
 			}
-			if err := crush.Sync(crushModels, crushMCP, crushConfig, crushInit); err != nil {
+			if err := crush.Sync(crushModels, crushMCP, crushConfig, crushInit, preserveMCPStatus); err != nil {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Synced models and MCP servers into", crushConfig)
@@ -227,7 +228,7 @@ func newRootCommand() (*cobra.Command, error) {
 			if codexMCP == "" {
 				codexMCP = filepath.Join(filepath.Dir(codexModels), "mcp.json")
 			}
-			if err := codex.Sync(codexModels, codexMCP, codexConfig, codexInit, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
+			if err := codex.Sync(codexModels, codexMCP, codexConfig, codexInit, preserveMCPStatus, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Checked Codex providers and MCP servers in", codexConfig)
@@ -276,7 +277,7 @@ func newRootCommand() (*cobra.Command, error) {
 	toAgy := &cobra.Command{
 		Use: "agy", Short: "Sync MCP servers to Antigravity CLI", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := antigravity.Sync(agyMCP, agyTarget, agyInit); err != nil {
+			if err := antigravity.Sync(agyMCP, agyTarget, agyInit, preserveMCPStatus); err != nil {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Synced MCP servers into", agyTarget)
@@ -326,6 +327,8 @@ func newRootCommand() (*cobra.Command, error) {
 			if err := fromOpenCode.RunE(cmd, nil); err != nil {
 				return fmt.Errorf("opencode import: %w", err)
 			}
+			preserveMCPStatus = !autoInit
+			defer func() { preserveMCPStatus = false }()
 			return syncAll(cmd, autoInit, toCodex)
 		},
 	}

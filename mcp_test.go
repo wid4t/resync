@@ -19,7 +19,7 @@ func TestMCPPiMerge(t *testing.T) {
 	}
 	if err := writeJSON(mcp, MCPCatalog{Version: 1, Servers: []MCPServer{
 		{Source: "other", Name: "manual", Config: json.RawMessage(`{"command":"manual"}`)},
-		{Source: "other", Name: "local", Config: json.RawMessage(`{"command":"npx","args":["-y","test-mcp"],"env":{"TOKEN":"${TEST_TOKEN}"}}`)},
+		{Source: "other", Name: "local", Config: json.RawMessage(`{"command":"npx","args":["-y","test-mcp"],"env":{"TOKEN":"${TEST_TOKEN}"},"enabled":true}`)},
 		{Source: "other", Name: "remote", Config: json.RawMessage(`{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${TEST_TOKEN}"}}`)},
 		{Source: "other", Name: "extension-only", Config: json.RawMessage(`{"settings":{}}`)},
 	}}); err != nil {
@@ -52,18 +52,19 @@ func TestMCPPiMerge(t *testing.T) {
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !got.OtherSetting || len(got.Servers) != 4 {
+	if !got.OtherSetting || len(got.Servers) != 4 || got.Servers["existing"] == nil {
 		t.Fatalf("Pi MCP merge discarded existing settings: %s", data)
 	}
 	var local struct {
 		Command string            `json:"command"`
 		Args    []string          `json:"args"`
 		Env     map[string]string `json:"env"`
+		Enabled *bool             `json:"enabled"`
 	}
 	if err := json.Unmarshal(got.Servers["local"], &local); err != nil {
 		t.Fatal(err)
 	}
-	if local.Command != "npx" || len(local.Args) != 2 || local.Env["TOKEN"] != "${TEST_TOKEN}" {
+	if local.Command != "npx" || len(local.Args) != 2 || local.Env["TOKEN"] != "${TEST_TOKEN}" || local.Enabled == nil || *local.Enabled {
 		t.Fatalf("wrong Pi stdio server: %+v", local)
 	}
 	var remote struct {
@@ -86,10 +87,10 @@ func TestMCPPiInitReplacesServers(t *testing.T) {
 	if err := writeJSON(models, Catalog{Version: 1, Providers: []Provider{{Name: "gateway", API: "openai-completions", BaseURL: "https://example.com/v1", Models: []Model{{ID: "test"}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeJSON(mcp, MCPCatalog{Version: 1, Servers: []MCPServer{{Name: "new", Config: json.RawMessage(`{"command":"npx"}`)}}}); err != nil {
+	if err := writeJSON(mcp, MCPCatalog{Version: 1, Servers: []MCPServer{{Name: "new", Config: json.RawMessage(`{"command":"npx","enabled":true}`)}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(target, []byte(`{"otherSetting":true,"mcpServers":{"old":{"command":"old"}}}`), 0600); err != nil {
+	if err := os.WriteFile(target, []byte(`{"otherSetting":true,"mcpServers":{"old":{"command":"old"},"new":{"command":"replace","enabled":true}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := run([]string{"pi", "--init", "--models", models, "--pi-models", filepath.Join(dir, "pi-models.json"), "--pi-mcp", target}, io.Discard); err != nil {
@@ -105,6 +106,13 @@ func TestMCPPiInitReplacesServers(t *testing.T) {
 	}
 	if err := json.Unmarshal(data, &got); err != nil || !got.OtherSetting || len(got.Servers) != 1 || got.Servers["new"] == nil {
 		t.Fatalf("Pi --init did not replace MCP servers: %s, %v", data, err)
+	}
+	var server struct {
+		Command string `json:"command"`
+		Enabled *bool  `json:"enabled"`
+	}
+	if err := json.Unmarshal(got.Servers["new"], &server); err != nil || server.Command != "npx" || server.Enabled == nil || *server.Enabled {
+		t.Fatalf("Pi --init did not replace server with disabled entry: %s, %v", data, err)
 	}
 }
 

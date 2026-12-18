@@ -10,6 +10,37 @@ import (
 	"runtime"
 )
 
+// MergeMCP replaces matching entries and can retain the destination's status field.
+func MergeMCP(existing, mapped map[string]json.RawMessage, statusField string, preserveStatus bool) error {
+	for name, entry := range mapped {
+		if previous, exists := existing[name]; preserveStatus && exists {
+			var old map[string]json.RawMessage
+			if json.Unmarshal(previous, &old) == nil && old != nil {
+				status := old[statusField]
+				switch string(status) {
+				case "", "true", "false":
+					var fields map[string]json.RawMessage
+					if err := json.Unmarshal(entry, &fields); err != nil || fields == nil {
+						return fmt.Errorf("mapped MCP server %q: expected JSON object: %v", name, err)
+					}
+					if status == nil {
+						delete(fields, statusField)
+					} else {
+						fields[statusField] = status
+					}
+					var err error
+					entry, err = json.Marshal(fields)
+					if err != nil {
+						return fmt.Errorf("encode MCP server %q: %w", name, err)
+					}
+				}
+			}
+		}
+		existing[name] = entry
+	}
+	return nil
+}
+
 func WriteJSON(path string, value any) error {
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {

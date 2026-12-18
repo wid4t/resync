@@ -10,7 +10,7 @@ import (
 	"resync/shared"
 )
 
-func Sync(modelsPath, mcpPath, configPath string, init bool) error {
+func Sync(modelsPath, mcpPath, configPath string, init, preserveMCPStatus bool) error {
 	catalog, err := shared.ReadModels(modelsPath)
 	if err != nil {
 		return err
@@ -69,8 +69,8 @@ func Sync(modelsPath, mcpPath, configPath string, init bool) error {
 				return fmt.Errorf("parse OpenCode mcp.servers: expected JSON object: %v", err)
 			}
 		}
-		for name, value := range mappedMCP {
-			servers[name] = value
+		if err := shared.MergeMCP(servers, mappedMCP, "disabled", preserveMCPStatus); err != nil {
+			return err
 		}
 		mcp["servers"], err = json.Marshal(servers)
 		if err != nil {

@@ -67,8 +67,8 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 			return nil, nil, fmt.Errorf("MCP server %q: Pi treats - and _ as the same server name", server.Name)
 		}
 		seen[key] = true
-		compatible := make(map[string]json.RawMessage)
-		for _, field := range []string{"command", "args", "env", "cwd", "url", "headers", "enabled", "description", "timeout"} {
+		compatible := map[string]json.RawMessage{"enabled": json.RawMessage(`false`)}
+		for _, field := range []string{"command", "args", "env", "cwd", "url", "headers", "description", "timeout"} {
 			if value, exists := config[field]; exists {
 				compatible[field] = value
 			}

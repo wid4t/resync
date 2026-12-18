@@ -4,13 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 
 	mapper "resync/mapper/to/crush"
 	"resync/shared"
 )
 
-func Sync(modelsPath, mcpPath, configPath string, init bool) error {
+func Sync(modelsPath, mcpPath, configPath string, init, preserveMCPStatus bool) error {
 	catalog, err := shared.ReadModels(modelsPath)
 	if err != nil {
 		return err
@@ -46,17 +47,21 @@ func Sync(modelsPath, mcpPath, configPath string, init bool) error {
 			return err
 		}
 	}
-	mergedProviders, err := merge(config["providers"], providers, init, "providers")
+	mergedProviders, err := readSection(config["providers"], init, "providers")
 	if err != nil {
 		return err
 	}
+	maps.Copy(mergedProviders, providers)
 	config["providers"], err = json.Marshal(mergedProviders)
 	if err != nil {
 		return err
 	}
 	if len(servers) > 0 {
-		mergedMCP, err := merge(config["mcp"], servers, init, "mcp")
+		mergedMCP, err := readSection(config["mcp"], init, "mcp")
 		if err != nil {
+			return err
+		}
+		if err := shared.MergeMCP(mergedMCP, servers, "disabled", preserveMCPStatus); err != nil {
 			return err
 		}
 		config["mcp"], err = json.Marshal(mergedMCP)
@@ -133,15 +138,12 @@ func preservePricing(previous json.RawMessage, mapped map[string]json.RawMessage
 	return nil
 }
 
-func merge(previous json.RawMessage, mapped map[string]json.RawMessage, init bool, field string) (map[string]json.RawMessage, error) {
+func readSection(previous json.RawMessage, init bool, field string) (map[string]json.RawMessage, error) {
 	result := make(map[string]json.RawMessage)
 	if !init && len(previous) > 0 {
 		if err := json.Unmarshal(previous, &result); err != nil || result == nil {
 			return nil, fmt.Errorf("parse Crush %s: expected JSON object: %v", field, err)
 		}
-	}
-	for name, value := range mapped {
-		result[name] = value
 	}
 	return result, nil
 }

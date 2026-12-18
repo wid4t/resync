@@ -54,7 +54,7 @@ func ResetModelDefaults(configPath string) (bool, error) {
 	return true, nil
 }
 
-func Sync(modelsPath, mcpPath, configPath string, init bool, out, warningOut io.Writer) error {
+func Sync(modelsPath, mcpPath, configPath string, init, preserveMCPStatus bool, out, warningOut io.Writer) error {
 	models, err := shared.ReadModels(modelsPath)
 	if err != nil {
 		return err
@@ -105,6 +105,26 @@ func Sync(modelsPath, mcpPath, configPath string, init bool, out, warningOut io.
 		warnings = append(warnings, "no compatible Codex providers; model_providers unchanged")
 	} else if err := merge(config, "model_providers", providers, init); err != nil {
 		return err
+	}
+	if !init && preserveMCPStatus {
+		if existing, ok := config["mcp_servers"].(map[string]any); ok {
+			for name, entry := range servers {
+				previous, ok := existing[name].(map[string]any)
+				if !ok {
+					continue
+				}
+				mapped, ok := entry.(map[string]any)
+				if !ok {
+					continue
+				}
+				status, exists := previous["enabled"]
+				if !exists {
+					delete(mapped, "enabled")
+				} else if enabled, ok := status.(bool); ok {
+					mapped["enabled"] = enabled
+				}
+			}
+		}
 	}
 	if len(servers) == 0 {
 		warnings = append(warnings, "no compatible Codex MCP servers; mcp_servers unchanged")
