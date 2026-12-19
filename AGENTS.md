@@ -11,7 +11,7 @@
 ## Sync behavior
 
 - Destination commands merge by default. Change or remove unrelated destination settings only when the requested `--init` behavior explicitly requires it.
-- `resync --all` attempts Pi, OpenCode, Zed, and Antigravity CLI in merge mode; report destination-specific failures and continue with later destinations.
+- `resync --all` attempts Pi, OpenCode, Zed, Antigravity CLI, Crush, Codex, and GitHub Copilot CLI in merge mode by default; report destination-specific failures and continue with later destinations.
 - Keep provider and MCP source ownership when importing. OpenCode may replace a same-name legacy Zed-sourced MCP entry; reject collisions with other sources.
 - Zed API keys belong in the keychain or environment, not `settings.json`. Do not copy shared API keys into Zed output.
 - When emitting Zed `capabilities`, include every required field for that provider family. Skip disabled MCP servers if the destination cannot represent their disabled state; never activate them silently.

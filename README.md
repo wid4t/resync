@@ -1,20 +1,49 @@
 # resync
 
-**One catalog. Your AI models and MCP servers, across your tools.**
+Configure your AI model providers and MCP servers in OpenCode, then use `resync` to share that setup with your other coding tools. Resync keeps two shared JSON catalogs and translates them into each tool's config format.
 
-Set up compatible providers and MCP servers in OpenCode, then sync them to **Pi, OpenCode, Zed, Crush, Codex, and Antigravity CLI**. Run `resync claude` separately to select Claude Code model slots. Antigravity CLI receives MCP servers only, not models.
+This README describes the current source. Release `v0.1.8` does not include Copilot CLI sync or Codex in `resync --all`. To use those features, [build from source](#build-from-source).
 
-## Why resync?
+## Configuration sync flow
 
-- **One place to edit:** Models and MCP servers live in tool-independent `models.json` and `mcp.json` catalogs.
-- **Bring your setup along:** Sync compatible models and servers to the tools you actually use.
-- **Keep your MCP choices:** Routine `resync auto` updates matching servers without changing whether they are enabled.
-- **Pick your destination:** Sync everything supported by `--all`, or choose `pi`, `opencode`, `zed`, `crush`, `claude`, or `agy`.
-- **Keep keys where they belong:** Zed and Claude Code credentials are not copied from the shared catalog.
+```mermaid
+flowchart LR
+    source["OpenCode config (opencode.json or opencode.jsonc)"]
+    shared["Shared catalogs: models.json and mcp.json"]
+    batch["`Batch sync: **resync --all** or **resync auto**`"]
+
+    source -->|"`**resync get** or **resync auto**`"| shared
+    shared --> batch
+    shared -->|"`**resync claude**`"| claude["Claude Code (interactive)"]
+    batch --> pi["Pi"]
+    batch --> opencode["OpenCode destination"]
+    batch --> zed["Zed"]
+    batch --> agy["Antigravity CLI (MCP only)"]
+    batch --> crush["Crush"]
+    batch --> codex["Codex"]
+    batch --> copilot["GitHub Copilot CLI"]
+```
+
+`resync auto` imports and syncs in one step. `resync get` only imports. To sync from catalogs you already have, use `resync --all` or a standalone command.
+
+## Supported AI coding tools
+
+| Tool               | Standalone command | Model sync                 | MCP sync | In `auto` | In `--all` |
+| ------------------ | ------------------ | -------------------------- | -------- | --------- | ---------- |
+| Pi                 | `resync pi`        | Yes                        | Yes      | Yes       | Yes        |
+| OpenCode           | `resync opencode`  | Yes                        | Yes      | Yes       | Yes        |
+| Zed                | `resync zed`       | Yes                        | Yes      | Yes       | Yes        |
+| Antigravity CLI    | `resync agy`       | No                         | Yes      | Yes       | Yes        |
+| Crush              | `resync crush`     | Yes                        | Yes      | Yes       | Yes        |
+| Codex              | `resync codex`     | OpenAI Responses only      | Yes      | Yes       | Yes        |
+| GitHub Copilot CLI | `resync copilot`   | Custom providers (BYOK)    | Yes      | Yes       | Yes        |
+| Claude Code        | `resync claude`    | Interactive slot selection | Yes      | No        | No         |
+
+Adding `--init` changes how settings are written, not which tools run. Claude Code always runs separately because it asks you to pick models.
 
 ## Install
 
-Grab the [latest release](https://github.com/wid4t/resync/releases/latest) for your platform:
+Download the installer for your platform from the [latest GitHub release](https://github.com/wid4t/resync/releases/latest).
 
 | Platform                    | Package          |
 | --------------------------- | ---------------- |
@@ -24,114 +53,75 @@ Grab the [latest release](https://github.com/wid4t/resync/releases/latest) for y
 
 Install the package. On Windows, open a **new terminal** afterward so `resync` is on your `PATH`.
 
-Prefer building from source? You need Go 1.23:
+Windows MSI and macOS PKG packages are currently unsigned; your OS may warn or block installation.
+
+## Get started
+
+1. Configure your providers and MCP servers in OpenCode. Resync reads `~/.config/opencode/opencode.json`, falling back to `opencode.jsonc` if the JSON file is absent. On Windows, `~` is your user profile (`%USERPROFILE%`).
+2. Run `resync auto`. It imports your setup into `~/.config/resync/models.json` and `~/.config/resync/mcp.json`, then merges compatible entries into the seven batch destinations. Existing MCP servers keep their enabled or disabled status. New servers start disabled.
+3. In each destination, enable only the MCP servers you want to use. If you use Claude Code, run `resync claude` separately to pick its models and sync MCP for the current project.
+
+Use `resync auto --init` only if you want to replace supported config sections rather than merge them. **Back up your destination configs first.** The exact sections vary by tool, and MCP servers written during `--init` start disabled.
+
+To review or edit the catalogs before syncing, run `resync get` first, then `resync --all` or a command from the table. Unlike `auto`, those sync commands disable matching MCP entries they replace. Use `resync get --help` or `resync <destination> --help` to find path overrides.
+
+## Command examples
+
+These are alternatives, not steps to run in order. Commands that use existing catalogs need a prior import, such as `resync get`.
+
+| Command               | What it does                                                                                                                                                               |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resync get`          | Imports compatible providers, models, and MCP servers from OpenCode into the shared catalogs. Does not change destination configs.                                         |
+| `resync --all`        | Merges the existing catalogs into all seven batch destinations without reimporting OpenCode. New and replaced MCP servers are written disabled.                            |
+| `resync --all --init` | Uses the existing catalogs to replace supported config sections across the seven batch destinations. MCP servers written by the sync start disabled.                       |
+| `resync auto`         | Imports OpenCode, then merges into the seven batch destinations. Matching MCP servers keep their current status; new servers start disabled.                               |
+| `resync auto --init`  | Imports OpenCode, then replaces supported config sections across the seven batch destinations. MCP servers written by the sync start disabled.                             |
+| `resync pi`           | Merges compatible models and MCP servers from the existing catalogs into Pi only. Unrelated entries stay in place; new and replaced MCP servers are written disabled.      |
+| `resync pi --init`    | Replaces Pi's `models.json` and the `mcpServers` list in `mcp.json`. Other MCP settings stay in place. If there are no compatible MCP servers, `mcp.json` stays unchanged. |
+
+Back up destination configs before running any `--init` command.
+
+## Know the limits
+
+- **What imports from OpenCode:** Resync imports compatible providers that use OpenAI Chat Completions, OpenAI Responses, or Anthropic Messages. It skips built-in and unsupported providers. Source-specific options, model aliases, OAuth credentials, and detailed reasoning settings do not carry over.
+- **Model requirements:** Zed needs a positive context limit. Crush needs positive context and output limits, and the shared catalog does not include pricing. Claude Code accepts only Anthropic Messages-compatible providers.
+- **Codex model selection:** Codex accepts only OpenAI Responses providers. Resync activates a custom model list if the configured provider matches or if there is only one compatible provider. If several match the API but none is selected, set `model_provider` in Codex's `config.toml` and sync again. Use `resync codex default` to restore the default model picker without changing MCP.
+- **Copilot CLI model selection:** Resync writes compatible custom models to Copilot CLI's bring-your-own-key (BYOK) registry. Restart Copilot CLI after syncing, then select a model with `/model`.
+- **API keys:** Configure Zed and Claude Code credentials separately. Codex uses environment references through `env_key` and does not copy literal keys. Copilot CLI uses `apiKeyCommand` for environment references, but writes literal keys to `providers.json` in plain text. Check catalogs and destination files for secrets before sharing them.
+- **MCP compatibility:** Supported transports and fields vary by tool. Extension-only servers are skipped where unsupported, and remote OAuth servers may require another sign-in.
+- **Config changes and failures:** Merge can update matching entries. Rewriting JSONC or TOML can remove comments. If OpenCode import fails during `auto`, no destination sync starts. Once batch sync starts, a destination failure does not undo earlier writes or stop later destinations.
+
+## Update
+
+```sh
+resync update                 # Windows and macOS
+resync update --package deb   # Debian-based Linux; use --package rpm for RPM
+```
+
+When an update is available, `resync update` downloads the installer and checks it against the release's `SHA256SUMS.txt`. This checks file integrity; it does not verify the publisher's identity.
+
+On Windows, resync runs the MSI installer and waits for it to finish. Windows may ask for administrator approval. On macOS and Linux, resync prints the command to install the downloaded package. If you keep a separate `resync.exe` in your working folder, the MSI does not replace it. Open a new terminal and run `resync --version` to check the installed version.
+
+## License
+
+[MIT License](LICENSE). Third-party dependencies retain their own licenses.
+
+## Build from source
+
+Install Go 1.23 or newer, then run these commands from the repository root.
+
+On macOS or Linux:
 
 ```sh
 go build -o resync .
 ./resync --version
 ```
 
-Windows MSI and macOS PKG packages are currently unsigned; your OS may warn or block installation.
+On Windows (PowerShell):
 
-## Get started
-
-After installation, configure your providers and MCP servers in OpenCode. **Back up existing destination configs** before the first sync: `--init` replaces existing MCP lists and each destination's supported model settings, as described below.
-
-1. **First sync:** Run `resync auto --init`. It imports OpenCode, replaces destination MCP lists where compatible servers are available, and writes every synced MCP server disabled, even if it was previously enabled. Then enable the servers you want in each destination.
-2. **Later syncs:** Run `resync auto`. It replaces the configuration of same-name MCP servers but preserves their enabled or disabled status in each destination. New servers start disabled. Unrelated entries stay unchanged.
-
-Both commands import the global OpenCode config (`opencode.json` or `opencode.jsonc`) into `~/.config/resync/models.json` and `~/.config/resync/mcp.json` (under `%USERPROFILE%\.config\resync\` on Windows), then sync Pi, OpenCode, Zed, Antigravity CLI, Crush, and Codex. Default installations need no path flags.
-
-To import and sync separately, use `resync get` followed by `resync --all`. This route does not sync Codex.
-
-The catalogs are ordinary JSON files: edit them directly or add providers from other sources. Use `resync get --help` or `resync <destination> --help` for custom source and destination paths.
-
-## Choose your sync
-
-| Command                                  | What happens                                                                                                  |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `resync --all`                           | Merge existing catalogs into Pi, OpenCode, Zed, Antigravity CLI, and Crush.                                   |
-| `resync pi` / `opencode` / `zed` / `agy` | Merge into one destination.                                                                                   |
-| `resync crush`                           | Merge compatible models and MCP into Crush's global `crush.json`.                                             |
-| `resync crush --init`                    | Replace Crush `providers` and `mcp` from compatible catalog entries; preserve other settings.                 |
-| `resync claude`                          | Choose Claude Code model slots; sync MCP servers disabled for the current project.                            |
-| `resync claude --init`                   | Clear settings-level model overrides; replace global and selected-project MCP entries.                        |
-| `resync --all --init`                    | Apply every included destination's reset behavior. **Review destination files first.**                        |
-| `resync auto`                            | **Routine sync.** Import OpenCode, merge into six destinations, and keep matching MCP server status.          |
-| `resync auto --init`                     | **First sync.** Import OpenCode, apply each destination's reset behavior, and disable all synced MCP servers. |
-
-Only `resync auto` without `--init` preserves the status of matching MCP servers. `--all` and individual commands write new and replaced servers disabled, with or without `--init`.
-
-`--init` is destination-specific:
-
-- **Pi:** Replaces its entire models file and `mcpServers` in its MCP file; preserves other MCP file settings.
-- **OpenCode:** Replaces `providers` and `mcp.servers`; preserves other settings, including MCP options.
-- **Zed:** Replaces its two compatible model families and `context_servers`; preserves other settings. Synced MCP servers use `enabled: false`.
-- **Crush:** Replaces `providers` and `mcp`; preserves other top-level settings, including `lsp`.
-- **Claude Code:** Clears `env.ANTHROPIC_MODEL` and `env.ANTHROPIC_DEFAULT_*_MODEL` before setting selected models and endpoint. Replaces user-scope `mcpServers` and selected-project `mcpServers` and `disabledMcpServers`; preserves other projects and project preferences.
-- **Antigravity CLI:** Replaces its entire MCP config.
-
-Pi, OpenCode, Zed, Crush, and Claude Code leave existing MCP configuration unchanged if the catalog has no compatible servers; `--init` will not erase it by accident. Antigravity CLI instead reports an error if its catalog has no compatible servers.
-
-If import fails during `resync auto` or `resync auto --init`, no destination sync starts. Otherwise, either command attempts all six destinations and reports failures by name; earlier destinations may already be updated. `--all` attempts the original five destinations without importing first or syncing Codex. Claude Code is excluded from `--all` and `auto` because model selection requires an interactive prompt.
-
-### Codex: Responses providers and MCP
-
-```sh
-resync codex
-resync codex --init
-resync codex default
+```powershell
+go build -o resync-local.exe .
+.\resync-local.exe --version
 ```
 
-`auto` includes Codex; `--all` does not. Sync targets `~/.codex/config.toml` (or `$CODEX_HOME/config.toml`). Override with `--codex-config`; use `--models` and `--mcp` to select catalogs.
-
-Merge keeps unrelated entries and replaces same-name providers and MCP servers. `--init` replaces `[model_providers]` and `[mcp_servers]` when their respective catalog has compatible entries. It retains existing providers referenced by `model_provider` or `[profiles]` unless replaced by a same-name catalog entry. Other settings stay intact, but TOML comments and formatting are not preserved.
-
-Only OpenAI Responses providers sync. Built-in provider names are prefixed with `resync-` to avoid conflicts. API key references such as `$MY_API_KEY` become `env_key`; literal provider API keys are not copied. `resync codex`, `resync codex --init`, `resync auto`, and `resync auto --init` also activate a picker catalog. Sync uses the current `model_provider` if it is in the compatible catalog, otherwise it uses the sole compatible provider. With multiple candidates and no match, the existing selection stays unchanged; set `model_provider` to your preferred ID and sync again. Without a compatible provider, sync leaves model settings unchanged.
-
-Sync automatically generates `resync-active-model-catalog.json` beside `config.toml` and replaces the top-level `model_provider`, `model`, `model_catalog_json`, and `model_reasoning_effort` settings. It keeps the current model if present in the selected catalog, otherwise picks the first model. Generated catalogs do not advertise reasoning levels, so sync sets the effort to `none`.
-
-Run `resync auto` (or `resync get` followed by `resync codex`), then restart Codex and run `/model`. The generated catalog replaces the built-in picker list; it does not add to it. Set the provider's API key environment variable before launching Codex.
-
-`resync codex default` clears the top-level model, provider, picker catalog, and reasoning effort overrides so Codex falls back to its defaults. It preserves MCP servers, custom provider definitions, profiles, and generated catalog files. Restart Codex to apply the reset. A later sync can activate a custom catalog again.
-
-Compatible stdio and Streamable HTTP MCP servers sync. New entries start disabled; incompatible transports and unsupported environment substitutions are skipped. MCP literal `env` and `headers` values can contain secrets; prefer environment references where supported.
-
-### Crush: providers and MCP
-
-`resync crush` writes `~/.config/crush/crush.json` (on Windows, `%USERPROFILE%\.config\crush\crush.json`). Use `--crush-config` to target another file, `--models` and `--mcp` for custom catalogs. Normal sync keeps unrelated providers, MCP servers, and other settings, but replaces matching provider/server entries. `--init` replaces the entire `providers` and `mcp` objects while preserving other top-level settings, including `lsp`; an empty compatible MCP catalog leaves existing `mcp` untouched in either mode. resync does not generate LSP entries.
-
-Crush requires positive context and output token limits: models lacking either are skipped, and sync fails without writing when no compatible models remain. Anthropic Messages provider URLs ending in `/v1` are written without that suffix; other provider URLs are unchanged. Shared catalogs do not store model pricing: new models start at `0`, merge preserves existing Crush prices for matching models, and `--init` resets them. **Set real prices in Crush** if you use cost tracking. API key strings and MCP environment references carry over; keep secrets in environment variables. Compatible stdio, HTTP, and explicitly typed SSE MCP servers sync; new servers start disabled, while extension-only entries are skipped. Source-specific MCP `cwd` is not carried over. Crush also reads project configs and `crushrc`, which can override values in global `crush.json`.
-
-### Claude Code: choose each model slot
-
-Run `resync claude` in a terminal. When more than one eligible Anthropic-compatible provider exists, choose a provider, then select models independently for **Default, Opus, Fable, Sonnet, and Haiku**. Reuse a model across slots if you like. Select at least one slot; enter `0` or press Enter to retain an existing setting in merge mode, or to clear its settings-level override with `--init`. Non-interactive callers can supply answers through stdin; missing input cancels without writing files.
-
-All slots share **one** `ANTHROPIC_BASE_URL` and credential. Models on different provider endpoints need a routing gateway. Model and endpoint settings go to `~/.claude/settings.json`; configure Claude Code credentials separately. An existing `env.ANTHROPIC_MODEL` takes precedence over `settings.model` in merge mode. Use `--init` to clear settings-level overrides; environment variables set outside settings can still override slots.
-
-Synced MCP servers go only into the current project's local scope (`~/.claude.json` under `projects[<path>].mcpServers` and `disabledMcpServers`). They appear in `/mcp` but do not connect until enabled. Sync removes same-name user-scope entries so they cannot remain active globally. Project scope defaults to the current Git root, or the working directory outside Git. Override it with `--claude-project`; use `--mcp`, `--claude-settings`, and `--claude-mcp` for other paths. Normal sync preserves unrelated MCP entries; `--init` replaces MCP in the user and selected-project scopes, but preserves other projects and project preferences.
-
-Remote MCP URLs can use Claude Code environment references such as `${MCP_BASE_URL:-https://example.com}/mcp`. An empty or incompatible MCP catalog leaves Claude Code MCP config unchanged and prints a warning. After syncing, run `claude mcp list` or inspect `/mcp`; restart Claude Code if it was already open.
-
-## Know the limits
-
-- **Provider support:** OpenCode import supports compatible OpenAI Chat, OpenAI Responses, and Anthropic providers. Built-in or unsupported providers are skipped. Provider-specific options, aliases, OAuth, and detailed reasoning options do not carry over.
-- **Destination support:** Zed requires a positive context limit. Crush requires positive context and output limits and has no pricing data in the shared catalog. Destinations that cannot represent disabled MCP servers skip them rather than enabling them. Extension-only MCP servers are skipped where the destination cannot represent them. Claude Code accepts Anthropic Messages-compatible providers, not OpenAI-only endpoints, and syncs selected slots rather than a provider list. Antigravity CLI accepts MCP only.
-- **Credentials:** Zed API keys belong in its keychain or environment, never its `settings.json`. Configure Claude Code's `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, or authentication helper separately. Pi, OpenCode, and Crush need working credentials or environment variables. Shared MCP `env` and `headers` may contain secrets: review catalogs before sharing. New files use mode `0600`; Windows ACLs and existing permissions may differ.
-- **Existing files:** Matching entries can change in merge mode; `--init` can discard settings as listed above. Rewriting JSONC removes comments. Check destination files after syncing.
-- **MCP compatibility:** Pi and Antigravity CLI support compatible stdio or remote servers. Other destinations also skip entries they cannot represent. Remote OAuth servers may need sign-in again.
-
-## Update
-
-```sh
-resync update                 # Windows: verify and install latest MSI
-resync update --package deb   # Linux: download and verify deb (or use rpm)
-```
-
-`resync update` checks packages against the release's `SHA256SUMS.txt`. On Windows, it runs the MSI installer and waits; administrator approval may be required. On macOS and Linux, it prints a manual install command. Checksums detect corruption, not a compromised publisher. Installing an MSI does not replace a separate `resync.exe` in your current directory; verify the installed CLI in a new terminal.
-
-## Like resync?
-
-If it saved you setup time, [star the repo](https://github.com/wid4t/resync) so others can find it.
-
-[MIT License](LICENSE). Third-party dependencies retain their own licenses.
+The Windows example uses a separate filename so it does not overwrite an existing `resync.exe`.

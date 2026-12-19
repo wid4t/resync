@@ -17,13 +17,14 @@ import (
 	"resync/to/antigravity"
 	"resync/to/claude"
 	"resync/to/codex"
+	"resync/to/copilot"
 	"resync/to/crush"
 	"resync/to/opencode"
 	"resync/to/pi"
 	tozed "resync/to/zed"
 )
 
-var version = "v0.1.8"
+var version = "v0.1.9"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -272,6 +273,38 @@ func newRootCommand() (*cobra.Command, error) {
 	})
 	root.AddCommand(toCodex)
 
+	copilotHome := os.Getenv("COPILOT_HOME")
+	if copilotHome == "" {
+		copilotHome = filepath.Join(home, ".copilot")
+	}
+	copilotProvidersDefault := os.Getenv("COPILOT_PROVIDERS_CONFIG")
+	if copilotProvidersDefault == "" {
+		copilotProvidersDefault = filepath.Join(copilotHome, "providers.json")
+	}
+	var copilotModels, copilotMCP, copilotProviders, copilotMCPTarget, copilotSettings string
+	var copilotInit bool
+	toCopilot := &cobra.Command{
+		Use: "copilot", Short: "Sync custom models and MCP servers to GitHub Copilot CLI", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			mcp := copilotMCP
+			if mcp == "" {
+				mcp = filepath.Join(filepath.Dir(copilotModels), "mcp.json")
+			}
+			if err := copilot.Sync(copilotModels, mcp, copilotProviders, copilotMCPTarget, copilotSettings, copilotInit, preserveMCPStatus); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Checked Copilot CLI providers in", copilotProviders, "and MCP servers in", copilotMCPTarget)
+			return warnMissingAPIKeys(copilotModels, "Copilot CLI", cmd.ErrOrStderr())
+		},
+	}
+	toCopilot.Flags().StringVar(&copilotModels, "models", catalogPath, "shared model catalog file")
+	toCopilot.Flags().StringVar(&copilotMCP, "mcp", "", "shared MCP catalog (defaults beside models)")
+	toCopilot.Flags().StringVar(&copilotProviders, "copilot-providers", copilotProvidersDefault, "Copilot CLI BYOK registry")
+	toCopilot.Flags().StringVar(&copilotMCPTarget, "copilot-mcp", filepath.Join(copilotHome, "mcp-config.json"), "Copilot CLI user MCP file")
+	toCopilot.Flags().StringVar(&copilotSettings, "copilot-settings", filepath.Join(copilotHome, "settings.json"), "Copilot CLI user settings file for MCP status")
+	toCopilot.Flags().BoolVar(&copilotInit, "init", false, "replace Copilot CLI providers, models, and MCP entries when compatible entries exist")
+	root.AddCommand(toCopilot)
+
 	var agyMCP, agyTarget string
 	var agyInit bool
 	toAgy := &cobra.Command{
@@ -291,12 +324,12 @@ func newRootCommand() (*cobra.Command, error) {
 	root.AddCommand(toAgy)
 
 	var all, allInit bool
-	root.Flags().BoolVar(&all, "all", false, "sync shared catalogs into Pi, OpenCode, Zed, Antigravity CLI, and Crush")
+	root.Flags().BoolVar(&all, "all", false, "sync shared catalogs into all non-interactive destinations")
 	root.Flags().BoolVar(&allInit, "init", false, "use each destination's --init behavior with --all")
-	syncAll := func(cmd *cobra.Command, init bool, extra ...*cobra.Command) error {
-		piInit, openInit, targetZedInit, agyInit, crushInit, codexInit = init, init, init, init, init, init
+	syncAll := func(cmd *cobra.Command, init bool) error {
+		piInit, openInit, targetZedInit, agyInit, crushInit, codexInit, copilotInit = init, init, init, init, init, init, init
 		var failures []error
-		targets := append([]*cobra.Command{toPi, toOpenCode, toZed, toAgy, toCrush}, extra...)
+		targets := []*cobra.Command{toPi, toOpenCode, toZed, toAgy, toCrush, toCodex, toCopilot}
 		for _, target := range targets {
 			if err := target.RunE(cmd, nil); err != nil {
 				failures = append(failures, fmt.Errorf("%s: %w", target.Name(), err))
@@ -322,14 +355,14 @@ func newRootCommand() (*cobra.Command, error) {
 	root.AddCommand(update)
 	var autoInit bool
 	auto := &cobra.Command{
-		Use: "auto", Short: "Import OpenCode then sync non-interactive destinations, including Codex", Args: cobra.NoArgs,
+		Use: "auto", Short: "Import OpenCode then sync all non-interactive destinations", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := fromOpenCode.RunE(cmd, nil); err != nil {
 				return fmt.Errorf("opencode import: %w", err)
 			}
 			preserveMCPStatus = !autoInit
 			defer func() { preserveMCPStatus = false }()
-			return syncAll(cmd, autoInit, toCodex)
+			return syncAll(cmd, autoInit)
 		},
 	}
 	auto.Flags().BoolVar(&autoInit, "init", false, "use each destination's --init behavior after importing OpenCode")
