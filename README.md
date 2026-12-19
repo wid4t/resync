@@ -102,10 +102,6 @@ When an update is available, `resync update` downloads the installer and checks 
 
 On Windows, resync runs the MSI installer and waits for it to finish. Windows may ask for administrator approval. On macOS and Linux, resync prints the command to install the downloaded package. If you keep a separate `resync.exe` in your working folder, the MSI does not replace it. Open a new terminal and run `resync --version` to check the installed version.
 
-## License
-
-[MIT License](LICENSE). Third-party dependencies retain their own licenses.
-
 ## Build from source
 
 Install Go 1.23 or newer, then run these commands from the repository root.
@@ -125,3 +121,7 @@ go build -o resync-local.exe .
 ```
 
 The Windows example uses a separate filename so it does not overwrite an existing `resync.exe`.
+
+## License
+
+[MIT License](LICENSE). Third-party dependencies retain their own licenses.
