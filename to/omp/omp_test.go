@@ -28,7 +28,7 @@ func TestSyncModelsMergeAndInit(t *testing.T) {
 				t.Fatal(err)
 			}
 			providers := got["providers"].(map[string]any)
-			lab := providers["lab"].(map[string]any)
+			lab := providers["sync-lab"].(map[string]any)
 			if lab["auth"] != "none" {
 				t.Fatalf("missing keyless auth: %v", lab)
 			}

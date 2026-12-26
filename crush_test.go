@@ -41,7 +41,7 @@ func TestCrushSyncMergeAndInit(t *testing.T) {
 			if err := writeJSON(mcpPath, mcp); err != nil {
 				t.Fatal(err)
 			}
-			original := `{"options":{"debug":true},"providers":{"old":{"type":"completions"},"gateway":{"type":"messages","models":[{"id":"gpt","pricing":{"input":3,"output":9}}]}},"mcp":{"old":{"type":"stdio"},"local":{"type":"stdio"}}}`
+			original := `{"options":{"debug":true},"providers":{"old":{"type":"completions"},"gateway":{"type":"legacy"},"sync-gateway":{"type":"messages","models":[{"id":"gpt","pricing":{"input":3,"output":9}}]}},"mcp":{"old":{"type":"stdio"},"local":{"type":"stdio"}}}`
 			if err := os.WriteFile(configPath, []byte(original), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -59,10 +59,13 @@ func TestCrushSyncMergeAndInit(t *testing.T) {
 			var got struct {
 				Options   map[string]any `json:"options"`
 				Providers map[string]struct {
+					ID      string `json:"id"`
+					Name    string `json:"name"`
 					Type    string `json:"type"`
 					APIKey  string `json:"api_key"`
 					BaseURL string `json:"base_url"`
 					Models  []struct {
+						ID               string            `json:"id"`
 						ContextWindow    int               `json:"context_window"`
 						DefaultMaxTokens int               `json:"default_max_tokens"`
 						Pricing          map[string]int    `json:"pricing"`
@@ -80,15 +83,15 @@ func TestCrushSyncMergeAndInit(t *testing.T) {
 			if err := json.Unmarshal(data, &got); err != nil {
 				t.Fatal(err)
 			}
-			p := got.Providers["gateway"]
+			p := got.Providers["sync-gateway"]
 			wantPrice := 3
 			if init {
 				wantPrice = 0
 			}
-			if got.Options["debug"] != true || p.Type != "responses" || p.APIKey != "$TEST_KEY" || p.BaseURL != "https://example.com/v1" ||
-				got.Providers["anthropic"].BaseURL != "https://api.example.com/provider" ||
-				got.Providers["anthropic-unversioned"].BaseURL != "https://api.example.com/provider" || len(p.Models) != 1 ||
-				p.Models[0].ContextWindow != 100000 || p.Models[0].DefaultMaxTokens != 4096 || p.Models[0].Pricing["input"] != wantPrice ||
+			if got.Options["debug"] != true || p.ID != "sync-gateway" || p.Name != "sync-gateway" || p.Type != "responses" || p.APIKey != "$TEST_KEY" || p.BaseURL != "https://example.com/v1" ||
+				got.Providers["sync-anthropic"].BaseURL != "https://api.example.com/provider" ||
+				got.Providers["sync-anthropic-unversioned"].BaseURL != "https://api.example.com/provider" || len(p.Models) != 1 ||
+				p.Models[0].ID != "gpt" || p.Models[0].ContextWindow != 100000 || p.Models[0].DefaultMaxTokens != 4096 || p.Models[0].Pricing["input"] != wantPrice ||
 				!p.Models[0].Capabilities["vision"] || p.Models[0].Reasoning["thinking"] != "toggleable" ||
 				got.MCP["local"].Type != "stdio" || got.MCP["local"].Command != "npx" || !got.MCP["local"].Disabled ||
 				got.MCP["remote"].Type != "http" || got.MCP["remote"].URL != "https://example.com/mcp" {
@@ -96,6 +99,9 @@ func TestCrushSyncMergeAndInit(t *testing.T) {
 			}
 			if _, exists := got.MCP["extension"]; exists {
 				t.Fatalf("extension-only MCP should be skipped: %s", data)
+			}
+			if legacy, exists := got.Providers["gateway"]; exists == init || (exists && legacy.Type != "legacy") {
+				t.Fatalf("legacy provider changed: %s", data)
 			}
 			_, oldProvider := got.Providers["old"]
 			_, oldMCP := got.MCP["old"]

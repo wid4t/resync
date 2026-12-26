@@ -40,7 +40,8 @@ func Models(catalog shared.Catalog) ([]map[string]any, []map[string]any, error) 
 		if len(p.Models) == 0 {
 			continue
 		}
-		provider := map[string]any{"name": p.Name, "type": kind, "baseUrl": p.BaseURL}
+		name := "sync-" + p.Name
+		provider := map[string]any{"name": name, "type": kind, "baseUrl": p.BaseURL}
 		if wire != "" {
 			provider["wireApi"] = wire
 		} else {
@@ -73,7 +74,7 @@ func Models(catalog shared.Catalog) ([]map[string]any, []map[string]any, error) 
 			if m.ContextWindow < 0 || m.MaxTokens < 0 || uint64(m.ContextWindow) > 4294967295 || uint64(m.MaxTokens) > 4294967295 {
 				return nil, nil, fmt.Errorf("provider %q model %q has invalid token limits", p.Name, m.ID)
 			}
-			model := map[string]any{"provider": p.Name, "id": m.ID}
+			model := map[string]any{"provider": name, "id": m.ID}
 			if m.Name != "" {
 				model["name"] = m.Name
 			}

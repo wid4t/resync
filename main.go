@@ -25,7 +25,7 @@ import (
 	tozed "resync/to/zed"
 )
 
-var version = "v0.1.10"
+var version = "v0.1.11"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {

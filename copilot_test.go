@@ -57,7 +57,7 @@ func TestCopilotSyncMergeInitAndStatus(t *testing.T) {
 			dir := t.TempDir()
 			models, mcp := copilotCatalogs(t, dir)
 			providers, servers, settings := filepath.Join(dir, "providers.json"), filepath.Join(dir, "mcp-config.json"), filepath.Join(dir, "settings.json")
-			copilotWrite(t, providers, `{"extra":true,"providers":[{"name":"gateway","apiKey":"old","custom":true},{"name":"old"}],"models":[{"provider":"gateway","id":"model","custom":true},{"provider":"old","id":"old"}]}`)
+			copilotWrite(t, providers, `{"extra":true,"providers":[{"name":"sync-gateway","apiKey":"old","custom":true},{"name":"gateway","legacy":true},{"name":"old"}],"models":[{"provider":"sync-gateway","id":"model","custom":true},{"provider":"gateway","id":"model","legacy":true},{"provider":"old","id":"old"}]}`)
 			copilotWrite(t, servers, `{"extra":true,"mcpServers":{"active":{"command":"old"},"old":{"command":"old"}}}`)
 			copilotWrite(t, settings, `{"extra":true,"disabledMcpServers":["other"]}`)
 			if err := copilot.Sync(models, mcp, providers, servers, settings, tc.init, tc.preserve); err != nil {
@@ -66,26 +66,26 @@ func TestCopilotSyncMergeInitAndStatus(t *testing.T) {
 			registry := copilotRead(t, providers)
 			ps := registry["providers"].([]any)
 			ms := registry["models"].([]any)
-			if registry["extra"] != true || len(ps) != 1+boolInt(!tc.init) || len(ms) != 1+boolInt(!tc.init) {
+			if registry["extra"] != true || len(ps) != 1+2*boolInt(!tc.init) || len(ms) != 1+2*boolInt(!tc.init) {
 				t.Fatalf("registry merge/init: %#v", registry)
 			}
 			var p, m map[string]any
 			for _, item := range ps {
 				v := item.(map[string]any)
-				if v["name"] == "gateway" {
+				if v["name"] == "sync-gateway" {
 					p = v
 				}
 			}
 			for _, item := range ms {
 				v := item.(map[string]any)
-				if v["id"] == "model" {
+				if v["provider"] == "sync-gateway" && v["id"] == "model" {
 					m = v
 				}
 			}
 			if p == nil || p["type"] != "openai" || p["wireApi"] != "responses" || p["baseUrl"] != "https://example.com/v1" || p["apiKey"] != nil || !strings.Contains(p["apiKeyCommand"].(string), "TEST_KEY") || (p["custom"] == true) == tc.init {
 				t.Fatalf("mapped provider: %#v", p)
 			}
-			if m == nil || m["maxContextWindowTokens"] != float64(128000) || m["maxOutputTokens"] != float64(4096) || (m["custom"] == true) == tc.init {
+			if m == nil || m["provider"] != "sync-gateway" || m["maxContextWindowTokens"] != float64(128000) || m["maxOutputTokens"] != float64(4096) || (m["custom"] == true) == tc.init {
 				t.Fatalf("mapped model: %#v", m)
 			}
 			caps := m["capabilities"].(map[string]any)["supports"].(map[string]any)
@@ -212,7 +212,7 @@ func TestBatchSyncCodexAndCopilot(t *testing.T) {
 			preserve := tc.auto && !tc.init
 			active := codex.Servers["active"]
 			_, hasOld := codex.Servers["old"]
-			if codex.ModelProvider != "gateway" || active.Command != "npx" || active.Enabled == nil || *active.Enabled != preserve || hasOld == tc.init {
+			if codex.ModelProvider != "sync-gateway" || active.Command != "npx" || active.Enabled == nil || *active.Enabled != preserve || hasOld == tc.init {
 				t.Fatalf("Codex batch sync: %#v", codex)
 			}
 			registry := copilotRead(t, providers)

@@ -28,7 +28,7 @@ func TestToPiUpdatesExistingProvider(t *testing.T) {
 	if err := writeJSON(catalog, Catalog{Version: 1, Providers: []Provider{{Source: "other", Name: "existing", API: "openai-completions", BaseURL: "https://example.com/v1", Models: []Model{{ID: "test"}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	original := []byte(`{"providers":{"existing":{"models":[{"id":"keep"}]}}}`)
+	original := []byte(`{"providers":{"existing":{"models":[{"id":"keep"}]},"sync-existing":{"models":[{"id":"stale"}]}}}`)
 	if err := os.WriteFile(pi, original, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestToPiUpdatesExistingProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"id": "test"`) || strings.Contains(string(data), `"id": "keep"`) {
+	if !strings.Contains(string(data), `"sync-existing"`) || !strings.Contains(string(data), `"id": "test"`) || !strings.Contains(string(data), `"id": "keep"`) || strings.Contains(string(data), `"id": "stale"`) {
 		t.Fatalf("Pi provider not updated: %s", data)
 	}
 }
@@ -70,7 +70,7 @@ func TestToPiInitReplacesExistingConfig(t *testing.T) {
 	if err := json.Unmarshal(result["providers"], &providers); err != nil {
 		t.Fatal(err)
 	}
-	if len(result) != 2 || len(providers) != 1 || providers["new"] == nil || strings.Contains(string(data), "old") {
+	if len(result) != 2 || len(providers) != 1 || providers["sync-new"] == nil || strings.Contains(string(data), "old") {
 		t.Fatalf("--init retained old config or omitted new provider: %s", data)
 	}
 }
@@ -110,7 +110,7 @@ func TestToPiStripsAnthropicURLVersionInBothModes(t *testing.T) {
 			if err := json.Unmarshal(data, &got); err != nil {
 				t.Fatal(err)
 			}
-			if got.Providers["commandcode-anthropic"].BaseURL != "https://api.commandcode.ai/provider" || got.Providers["gateway"].BaseURL != "https://gateway.example/v1" {
+			if got.Providers["sync-commandcode-anthropic"].BaseURL != "https://api.commandcode.ai/provider" || got.Providers["sync-gateway"].BaseURL != "https://gateway.example/v1" {
 				t.Fatalf("wrong Pi baseUrl: %s", data)
 			}
 		})
@@ -195,7 +195,7 @@ func TestToAllMergesEveryDestination(t *testing.T) {
 		if err != nil || !json.Valid(data) {
 			t.Fatalf("missing or invalid destination %s: %v", path, err)
 		}
-		if path == crushPath && (!strings.Contains(string(data), `"existing"`) || !strings.Contains(string(data), `"gateway"`) || !strings.Contains(string(data), `"gopls"`)) {
+		if path == crushPath && (!strings.Contains(string(data), `"existing"`) || !strings.Contains(string(data), `"sync-gateway"`) || !strings.Contains(string(data), `"gopls"`)) {
 			t.Fatalf("--all did not merge Crush providers or preserve LSP: %s", data)
 		}
 	}
@@ -246,12 +246,12 @@ func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 		absent []string
 		kept   []string
 	}{
-		{piPath, []string{`"old"`, `"modelOverrides"`}, []string{`"gateway"`}},
+		{piPath, []string{`"old"`, `"modelOverrides"`, `"gateway"`}, []string{`"sync-gateway"`}},
 		{piMCPPath, []string{`"existing"`}, []string{`"tool"`, `"otherSetting": true`}},
-		{openPath, []string{`"old":`, `"existing"`}, []string{`"gateway"`, `"theme": "dark"`, `"tool"`}},
-		{zedPath, []string{`"old":`, `"existing"`}, []string{`"gateway"`, `"theme": "dark"`, `"tool"`, `"other"`, `"disabled"`, `"enabled": false`}},
+		{openPath, []string{`"old":`, `"existing"`, `"sync-gateway"`}, []string{`"gateway"`, `"theme": "dark"`, `"tool"`}},
+		{zedPath, []string{`"old":`, `"existing"`, `"gateway"`}, []string{`"sync-gateway"`, `"theme": "dark"`, `"tool"`, `"other"`, `"disabled"`, `"enabled": false`}},
 		{agyPath, []string{`"old"`, `"otherSetting"`}, []string{`"tool"`}},
-		{crushPath, []string{`"old"`}, []string{`"gateway"`, `"tool"`, `"gopls"`}},
+		{crushPath, []string{`"old"`, `"gateway"`}, []string{`"sync-gateway"`, `"tool"`, `"gopls"`}},
 	} {
 		data, err := os.ReadFile(check.path)
 		if err != nil {
@@ -329,7 +329,7 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 				MCP       map[string]json.RawMessage `json:"mcp"`
 				Options   map[string]any             `json:"options"`
 			}
-			if err := json.Unmarshal(data, &settings); err != nil || len(settings.Providers) != 2 || settings.Providers["gateway"] == nil || settings.Providers["commandcode-anthropic"] == nil || settings.MCP["tool"] == nil || settings.MCP["old"] != nil || settings.Options["debug"] != true {
+			if err := json.Unmarshal(data, &settings); err != nil || len(settings.Providers) != 2 || settings.Providers["sync-gateway"] == nil || settings.Providers["sync-commandcode-anthropic"] == nil || settings.MCP["tool"] == nil || settings.MCP["old"] != nil || settings.Options["debug"] != true {
 				t.Fatalf("auto did not initialize Crush providers and MCP while preserving options: %s, %v", data, err)
 			}
 		}
@@ -434,7 +434,7 @@ func assertAutoCodex(t *testing.T, path string, keepOld bool) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	if !strings.Contains(text, "[mcp_servers.tool]") || !strings.Contains(text, `model = "model"`) || !strings.Contains(text, `model_provider = "gateway"`) || !strings.Contains(text, `resync-active-model-catalog.json`) || strings.Contains(text, "[mcp_servers.old]") != keepOld {
+	if !strings.Contains(text, "[mcp_servers.tool]") || !strings.Contains(text, `model = "model"`) || !strings.Contains(text, `model_provider = "sync-gateway"`) || !strings.Contains(text, `resync-active-model-catalog.json`) || strings.Contains(text, "[mcp_servers.old]") != keepOld {
 		t.Fatalf("unexpected Codex config (keepOld=%v): %s", keepOld, text)
 	}
 }

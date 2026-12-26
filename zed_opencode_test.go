@@ -196,7 +196,7 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 			Capabilities map[string]bool `json:"capabilities"`
 		} `json:"available_models"`
 	}
-	if err := json.Unmarshal(result.LanguageModels.Anthropic["keep"], &anthropicConfig); err != nil {
+	if err := json.Unmarshal(result.LanguageModels.Anthropic["sync-keep"], &anthropicConfig); err != nil {
 		t.Fatal(err)
 	}
 	if len(anthropicConfig.Models) != 1 || len(anthropicConfig.Models[0].Capabilities) != 3 || !anthropicConfig.Models[0].Capabilities["tools"] || !anthropicConfig.Models[0].Capabilities["images"] {
@@ -219,7 +219,7 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 			} `json:"capabilities"`
 		} `json:"available_models"`
 	}
-	if err := json.Unmarshal(result.LanguageModels.OpenAI["gateway"], &provider); err != nil {
+	if err := json.Unmarshal(result.LanguageModels.OpenAI["sync-gateway"], &provider); err != nil {
 		t.Fatal(err)
 	}
 	if len(provider.Models) != 1 || provider.Models[0].Name != "reasoner" || provider.Models[0].MaxTokens != 128000 || provider.Models[0].ReasoningEffort != "medium" || provider.Models[0].Capabilities.ChatCompletions == nil || *provider.Models[0].Capabilities.ChatCompletions || !provider.Models[0].Capabilities.Images {
@@ -230,7 +230,7 @@ func TestFromOpenCodeToZedInit(t *testing.T) {
 			Capabilities map[string]bool `json:"capabilities"`
 		} `json:"available_models"`
 	}
-	if err := json.Unmarshal(result.LanguageModels.OpenAI["gateway"], &openAIConfig); err != nil {
+	if err := json.Unmarshal(result.LanguageModels.OpenAI["sync-gateway"], &openAIConfig); err != nil {
 		t.Fatal(err)
 	}
 	for _, field := range []string{"tools", "images", "parallel_tool_calls", "prompt_cache_key", "chat_completions", "interleaved_reasoning", "max_tokens_parameter"} {
@@ -294,7 +294,7 @@ func TestToZedPreservesDisabledMCPInBothModes(t *testing.T) {
 			if init {
 				wantServers = 4
 			}
-			if len(result.LanguageModels.OpenAI) != wantProviders || result.LanguageModels.OpenAI["new"] == nil || len(result.ContextServers) != wantServers {
+			if len(result.LanguageModels.OpenAI) != wantProviders || result.LanguageModels.OpenAI["sync-new"] == nil || len(result.ContextServers) != wantServers {
 				t.Fatalf("wrong Zed provider or MCP count: %s", data)
 			}
 			for name, expected := range map[string]bool{"disabled": false, "also-disabled": false, "remote-disabled": false, "active": true} {
@@ -358,7 +358,7 @@ func TestToZedStripsAnthropicURLVersionInBothModes(t *testing.T) {
 			if err := json.Unmarshal(data, &got); err != nil {
 				t.Fatal(err)
 			}
-			if got.LanguageModels.Anthropic["anthropic"].APIURL != "https://api.anthropic.com" || got.LanguageModels.Anthropic["commandcode-anthropic"].APIURL != "https://api.commandcode.ai/provider" || got.LanguageModels.OpenAI["gateway"].APIURL != "https://gateway.example/v1" {
+			if got.LanguageModels.Anthropic["sync-anthropic"].APIURL != "https://api.anthropic.com" || got.LanguageModels.Anthropic["sync-commandcode-anthropic"].APIURL != "https://api.commandcode.ai/provider" || got.LanguageModels.OpenAI["sync-gateway"].APIURL != "https://gateway.example/v1" {
 				t.Fatalf("wrong Zed api_url: %s", data)
 			}
 		})
@@ -395,7 +395,7 @@ func TestToZedMergeKeepsExistingCompatibleProviders(t *testing.T) {
 			Capabilities map[string]bool `json:"capabilities"`
 		} `json:"available_models"`
 	}
-	if err := json.Unmarshal(result.LanguageModels.OpenAI["new"], &mapped); err != nil {
+	if err := json.Unmarshal(result.LanguageModels.OpenAI["sync-new"], &mapped); err != nil {
 		t.Fatal(err)
 	}
 	if len(mapped.Models) != 1 || !mapped.Models[0].Capabilities["images"] || !mapped.Models[0].Capabilities["chat_completions"] || !mapped.Models[0].Capabilities["tools"] || len(mapped.Models[0].Capabilities) != 7 {

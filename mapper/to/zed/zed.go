@@ -3,6 +3,7 @@ package zed
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"resync/shared"
@@ -26,7 +27,7 @@ func Models(catalog shared.Catalog) (map[string]json.RawMessage, map[string]json
 		default:
 			return nil, nil, nil, fmt.Errorf("provider %q has unsupported api %q", p.Name, p.API)
 		}
-		if _, exists := dest[p.Name]; exists {
+		if _, exists := dest["sync-"+p.Name]; exists {
 			return nil, nil, nil, fmt.Errorf("duplicate Zed provider %q", p.Name)
 		}
 		models := make([]map[string]any, 0, len(p.Models))
@@ -94,7 +95,7 @@ func Models(catalog shared.Catalog) (map[string]json.RawMessage, map[string]json
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		dest[p.Name] = payload
+		dest["sync-"+p.Name] = payload
 		if p.APIKey != "" {
 			warnings = append(warnings, fmt.Sprintf("provider %q: API key not copied; configure Zed credentials separately", p.Name))
 		}
@@ -102,13 +103,23 @@ func Models(catalog shared.Catalog) (map[string]json.RawMessage, map[string]json
 	return anthropic, openai, warnings, nil
 }
 
+var urlEnvReference = regexp.MustCompile(`\$(?:\{[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}|[A-Za-z_][A-Za-z0-9_]*)|\{env:[A-Za-z_][A-Za-z0-9_]*\}`)
+
 // MCP keeps only custom local/remote server fields understood by Zed.
 func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error) {
+	servers, _, warnings, err := MCPWithStatus(catalog)
+	return servers, warnings, err
+}
+
+// MCPWithStatus also identifies servers skipped due to URL references.
+func MCPWithStatus(catalog shared.MCPCatalog) (map[string]json.RawMessage, map[string]bool, []string, error) {
 	servers := make(map[string]json.RawMessage)
+	skipped := make(map[string]bool)
 	var warnings []string
+	seen := make(map[string]bool)
 	for _, server := range catalog.Servers {
 		if server.Name == "" {
-			return nil, nil, fmt.Errorf("MCP server has empty name")
+			return nil, nil, nil, fmt.Errorf("MCP server has empty name")
 		}
 		var config struct {
 			Command string            `json:"command"`
@@ -120,7 +131,7 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 			Cwd string `json:"cwd"`
 		}
 		if err := json.Unmarshal(server.Config, &config); err != nil {
-			return nil, nil, fmt.Errorf("MCP server %q: %w", server.Name, err)
+			return nil, nil, nil, fmt.Errorf("MCP server %q: %w", server.Name, err)
 		}
 		if config.Command == "" && config.URL == "" {
 			warnings = append(warnings, fmt.Sprintf("skipping MCP server %q (no command or url)", server.Name))
@@ -128,11 +139,12 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 		}
 
 		if config.Command != "" && config.URL != "" {
-			return nil, nil, fmt.Errorf("MCP server %q has both command and url", server.Name)
+			return nil, nil, nil, fmt.Errorf("MCP server %q has both command and url", server.Name)
 		}
-		if _, exists := servers[server.Name]; exists {
-			return nil, nil, fmt.Errorf("duplicate MCP server %q", server.Name)
+		if seen[server.Name] {
+			return nil, nil, nil, fmt.Errorf("duplicate MCP server %q", server.Name)
 		}
+		seen[server.Name] = true
 		target := map[string]any{"enabled": false}
 		if config.Command != "" {
 			target["command"] = config.Command
@@ -146,8 +158,13 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 				warnings = append(warnings, fmt.Sprintf("MCP server %q: cwd is not supported in Zed context_servers", server.Name))
 			}
 		} else {
+			if urlEnvReference.MatchString(config.URL) {
+				skipped[server.Name] = true
+				warnings = append(warnings, fmt.Sprintf("skipping MCP server %q (URL contains an unsupported environment reference)", server.Name))
+				continue
+			}
 			if !strings.HasPrefix(config.URL, "https://") && !strings.HasPrefix(config.URL, "http://") {
-				return nil, nil, fmt.Errorf("MCP server %q has unsupported URL %q", server.Name, config.URL)
+				return nil, nil, nil, fmt.Errorf("MCP server %q has unsupported URL %q", server.Name, config.URL)
 			}
 			target["url"] = config.URL
 			if len(config.Headers) > 0 {
@@ -156,9 +173,9 @@ func MCP(catalog shared.MCPCatalog) (map[string]json.RawMessage, []string, error
 		}
 		payload, err := json.Marshal(target)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		servers[server.Name] = payload
 	}
-	return servers, warnings, nil
+	return servers, skipped, warnings, nil
 }

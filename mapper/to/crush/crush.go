@@ -34,7 +34,8 @@ func Models(catalog shared.Catalog) (map[string]json.RawMessage, []string, error
 		if p.Name == "" || p.BaseURL == "" || len(p.Models) == 0 {
 			return nil, nil, fmt.Errorf("provider %q needs name, baseUrl and models", p.Name)
 		}
-		if _, exists := providers[p.Name]; exists {
+		name := "sync-" + p.Name
+		if _, exists := providers[name]; exists {
 			return nil, nil, fmt.Errorf("duplicate provider %q", p.Name)
 		}
 		var kind string
@@ -55,7 +56,7 @@ func Models(catalog shared.Catalog) (map[string]json.RawMessage, []string, error
 		if p.API == "anthropic-messages" {
 			baseURL = strings.TrimSuffix(baseURL, "/v1")
 		}
-		mapped := provider{ID: p.Name, Name: p.Name, Type: kind, BaseURL: baseURL, APIKey: p.APIKey}
+		mapped := provider{ID: name, Name: name, Type: kind, BaseURL: baseURL, APIKey: p.APIKey}
 		seen := make(map[string]bool)
 		for _, m := range p.Models {
 			if m.ID == "" || seen[m.ID] {
@@ -98,7 +99,7 @@ func Models(catalog shared.Catalog) (map[string]json.RawMessage, []string, error
 		if err != nil {
 			return nil, nil, err
 		}
-		providers[p.Name] = payload
+		providers[name] = payload
 	}
 	return providers, warnings, nil
 }

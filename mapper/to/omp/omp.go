@@ -18,7 +18,7 @@ func Models(catalog shared.Catalog) (map[string]any, error) {
 		if p.Name == "" || p.BaseURL == "" || len(p.Models) == 0 {
 			return nil, fmt.Errorf("provider %q needs name, baseUrl and models", p.Name)
 		}
-		if _, exists := providers[p.Name]; exists {
+		if _, exists := providers["sync-"+p.Name]; exists {
 			return nil, fmt.Errorf("duplicate provider %q", p.Name)
 		}
 		switch p.API {
@@ -67,7 +67,7 @@ func Models(catalog shared.Catalog) (map[string]any, error) {
 			}
 			provider["apiKey"] = key
 		}
-		providers[p.Name] = provider
+		providers["sync-"+p.Name] = provider
 	}
 	return providers, nil
 }

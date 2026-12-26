@@ -57,7 +57,7 @@ func TestToOpenCodeInitAndMerge(t *testing.T) {
 	if err := json.Unmarshal(data, &config); err != nil {
 		t.Fatal(err)
 	}
-	if config.Schema != "https://opencode.ai/config.json" || config.Theme != "dark" || len(config.Providers) != 3 || config.Providers["old"] != nil {
+	if config.Schema != "https://opencode.ai/config.json" || config.Theme != "dark" || len(config.Providers) != 3 || config.Providers["old"] != nil || config.Providers["gateway"] == nil || config.Providers["sync-gateway"] != nil {
 		t.Fatalf("--init did not replace providers or preserve settings: %s", data)
 	}
 	if config.MCP.Timeout["startup"] != 10000 || len(config.MCP.Servers) != 2 || config.MCP.Servers["existing"] != nil || config.MCP.Servers["extension-only"] != nil {

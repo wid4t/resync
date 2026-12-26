@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 
@@ -173,6 +174,27 @@ func selectProvider(config, providers map[string]any) string {
 	if active, ok := config["model_provider"].(string); ok {
 		if _, exists := providers[active]; exists {
 			return active
+		}
+		match := ""
+		for id := range providers {
+			name, ok := strings.CutPrefix(id, "sync-")
+			if !ok {
+				continue
+			}
+			legacy := name
+			switch name {
+			case "openai", "ollama", "lmstudio", "bedrock", "gcp":
+				legacy = "resync-" + name
+			}
+			if active == legacy {
+				if match != "" {
+					return ""
+				}
+				match = id
+			}
+		}
+		if match != "" {
+			return match
 		}
 	}
 	if len(providers) == 1 {

@@ -70,10 +70,13 @@ func TestOMPCLIMergeAndInit(t *testing.T) {
 					t.Fatal(err)
 				}
 				yaml := string(data)
-				for _, pattern := range []string{`(?m)^providers:\s*$`, `(?m)^\s+gateway:\s*$`, `(?m)^\s+.*model`} {
+				for _, pattern := range []string{`(?m)^providers:\s*$`, `(?m)^\s+sync-gateway:\s*$`, `(?m)^\s+.*model`} {
 					if !regexp.MustCompile(pattern).MatchString(yaml) {
 						t.Errorf("models YAML missing %s: %s", pattern, yaml)
 					}
+				}
+				if regexp.MustCompile(`(?m)^\s+gateway:\s*$`).MatchString(yaml) {
+					t.Errorf("unexpected unprefixed provider: %s", yaml)
 				}
 				oldProvider := regexp.MustCompile(`(?m)^\s+old:\s*$`).MatchString(yaml)
 				if oldProvider == init {

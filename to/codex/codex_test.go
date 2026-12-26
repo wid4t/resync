@@ -144,7 +144,7 @@ func TestSyncMergeAndInit(t *testing.T) {
 			if !strings.Contains(out.String(), "Wrote active Codex model catalog to "+got.CatalogPath+"\n") {
 				t.Errorf("missing active catalog log: %q", out.String())
 			}
-			if got.Model != "gateway-model" || got.ModelProvider != "gateway" || got.Reasoning != "none" || got.Profiles["work"].ModelProvider != "profile_only" {
+			if got.Model != "gateway-model" || got.ModelProvider != "sync-gateway" || got.Reasoning != "none" || got.Profiles["work"].ModelProvider != "profile_only" {
 				t.Errorf("unexpected active model or profile: %+v", got)
 			}
 			data, err := os.ReadFile(got.CatalogPath)
@@ -156,11 +156,11 @@ func TestSyncMergeAndInit(t *testing.T) {
 			if err != nil || json.Unmarshal(data, &picker) != nil || len(picker.Models) != 1 || picker.Models[0].Slug != got.Model {
 				t.Fatalf("active picker catalog: %s, %v", data, err)
 			}
-			provider, ok := got.Providers["gateway"]
+			provider, ok := got.Providers["sync-gateway"]
 			if !ok || provider.BaseURL != "https://example.com/v1" || provider.EnvKey != "GATEWAY_KEY" || provider.WireAPI != "responses" {
 				t.Errorf("gateway provider = %+v, present = %v", provider, ok)
 			}
-			if _, ok := got.Providers["incompatible"]; ok {
+			if _, ok := got.Providers["sync-incompatible"]; ok {
 				t.Error("incompatible provider was imported")
 			}
 			if _, ok := got.Providers["profile_only"]; !ok {
@@ -180,6 +180,54 @@ func TestSyncMergeAndInit(t *testing.T) {
 			}
 			if remote, ok := got.Servers["remote"]; !ok || remote.URL != "https://example.com/mcp" {
 				t.Errorf("remote server = %+v, present = %v", remote, ok)
+			}
+		})
+	}
+}
+
+func TestSelectProviderAmbiguousLegacy(t *testing.T) {
+	providers := map[string]any{"sync-openai": nil, "sync-resync-openai": nil, "sync-sync-openai": nil}
+	if got := selectProvider(map[string]any{"model_provider": "resync-openai"}, providers); got != "" {
+		t.Errorf("ambiguous legacy selection = %q", got)
+	}
+	if got := selectProvider(map[string]any{"model_provider": "sync-openai"}, providers); got != "sync-openai" {
+		t.Errorf("exact selection = %q", got)
+	}
+}
+
+func TestSyncLegacyProviderSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		active string
+		want   string
+	}{
+		{name: "ordinary legacy", active: "gateway", want: "sync-gateway"},
+		{name: "reserved legacy", active: "resync-openai", want: "sync-openai"},
+		{name: "current ID", active: "sync-openai", want: "sync-openai"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			models, mcp := incomingCatalogs()
+			models.Providers = append(models.Providers, shared.Provider{Name: "openai", API: "openai-responses", BaseURL: "https://openai.example/v1", Models: []shared.Model{{ID: "openai-model"}}})
+			config := "model_provider = '" + tc.active + "'\n[model_providers.legacy]\nbase_url = 'https://keep.example'\n[profiles.work]\nmodel_provider = 'legacy'\n"
+			modelsPath, mcpPath, configPath := codexFixtures(t, models, mcp, config)
+			if err := Sync(modelsPath, mcpPath, configPath, false, false, io.Discard, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			got := readCodexConfig(t, configPath)
+			if got.ModelProvider != tc.want || got.Profiles["work"].ModelProvider != "legacy" || got.Providers["legacy"].BaseURL != "https://keep.example" {
+				t.Errorf("unexpected config: %+v", got)
+			}
+			data, err := os.ReadFile(got.CatalogPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var picker struct {
+				Models []struct {
+					Slug string `json:"slug"`
+				} `json:"models"`
+			}
+			if err := json.Unmarshal(data, &picker); err != nil || len(picker.Models) != 1 || picker.Models[0].Slug != got.Model {
+				t.Errorf("picker = %s, model = %q, err = %v", data, got.Model, err)
 			}
 		})
 	}

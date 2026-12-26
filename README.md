@@ -85,14 +85,19 @@ OMP stores providers in YAML at `~/.omp/agent/models.yml` and MCP servers in JSO
 
 Back up destination configs before running any `--init` command.
 
+## Provider naming
+
+Synced provider names use the `sync-` prefix, except in OpenCode, where names remain unchanged. Model IDs remain unchanged. Merge mode retains legacy unprefixed providers, and saved provider selections may need to be updated to the new IDs. For example, a catalog provider named `gateway` becomes `sync-gateway`.
+
 ## Know the limits
 
 - **What imports from OpenCode:** Resync imports compatible providers that use OpenAI Chat Completions, OpenAI Responses, or Anthropic Messages. It skips built-in and unsupported providers. Source-specific options, model aliases, OAuth credentials, and detailed reasoning settings do not carry over.
 - **Model requirements:** Zed needs a positive context limit. Crush needs positive context and output limits, and the shared catalog does not include pricing. Claude Code accepts only Anthropic Messages-compatible providers.
-- **Codex model selection:** Codex accepts only OpenAI Responses providers. Resync activates a custom model list if the configured provider matches or if there is only one compatible provider. If several match the API but none is selected, set `model_provider` in Codex's `config.toml` and sync again. Use `resync codex default` to restore the default model picker without changing MCP.
+- **Codex model selection:** Codex accepts only OpenAI Responses providers. Resync activates a custom model list if the configured provider matches or if there is only one compatible provider. If several match the API but none is selected, set `model_provider` in Codex's `config.toml` to the destination provider ID (for example, `model_provider = "sync-openai"` for a catalog provider named `openai`) and sync again. Use `resync codex default` to restore the default model picker without changing MCP.
+
 - **Copilot CLI model selection:** Resync writes compatible custom models to Copilot CLI's bring-your-own-key (BYOK) registry. Restart Copilot CLI after syncing, then select a model with `/model`.
 - **API keys:** Configure Zed and Claude Code credentials separately. Codex uses environment references through `env_key` and does not copy literal keys. Copilot CLI uses `apiKeyCommand` for environment references, but writes literal keys to `providers.json` in plain text. Check catalogs and destination files for secrets before sharing them.
-- **MCP compatibility:** Supported transports and fields vary by tool. Extension-only servers are skipped where unsupported, and remote OAuth servers may require another sign-in.
+- **MCP compatibility:** Supported transports and fields vary by tool. Extension-only servers are skipped where unsupported, and remote OAuth servers may require another sign-in. Zed skips MCP URLs containing environment references; existing matching Zed entries are retained, including with `--init`.
 - **Config changes and failures:** Merge can update matching entries. Rewriting JSONC or TOML can remove comments. If OpenCode import fails during `auto`, no destination sync starts. Once batch sync starts, a destination failure does not undo earlier writes or stop later destinations.
 
 ## Update

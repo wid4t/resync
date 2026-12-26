@@ -11,7 +11,7 @@ import (
 )
 
 // Sync updates compatible models and MCP servers without touching unrelated Zed settings.
-// Init replaces the two compatible model families and MCP servers.
+// Init replaces the two compatible model families and MCP servers, except skipped URLs.
 func Sync(modelsPath, mcpPath, settingsPath string, init, preserveMCPStatus bool) error {
 	catalog, err := shared.ReadModels(modelsPath)
 	if err != nil {
@@ -28,7 +28,7 @@ func Sync(modelsPath, mcpPath, settingsPath string, init, preserveMCPStatus bool
 	if err != nil {
 		return err
 	}
-	servers, mcpWarnings, err := mapper.MCP(mcpCatalog)
+	servers, skipped, mcpWarnings, err := mapper.MCPWithStatus(mcpCatalog)
 	if err != nil {
 		return err
 	}
@@ -93,9 +93,15 @@ func Sync(modelsPath, mcpPath, settingsPath string, init, preserveMCPStatus bool
 	}
 	if len(servers) > 0 {
 		context := make(map[string]json.RawMessage)
-		if raw, exists := settings["context_servers"]; exists && !init {
-			if err := json.Unmarshal(raw, &context); err != nil || context == nil {
+		if raw, exists := settings["context_servers"]; exists && (!init || len(skipped) > 0) {
+			previous := make(map[string]json.RawMessage)
+			if err := json.Unmarshal(raw, &previous); err != nil || previous == nil {
 				return fmt.Errorf("parse Zed context_servers: expected JSON object: %v", err)
+			}
+			for name, value := range previous {
+				if !init || skipped[name] {
+					context[name] = value
+				}
 			}
 		}
 		if err := shared.MergeMCP(context, servers, "enabled", preserveMCPStatus); err != nil {

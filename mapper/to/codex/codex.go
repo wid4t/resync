@@ -31,11 +31,7 @@ func compatibleProvider(provider shared.Provider) bool {
 }
 
 func codexProviderID(name string) string {
-	switch name {
-	case "openai", "ollama", "lmstudio", "bedrock", "gcp":
-		return "resync-" + name
-	}
-	return name
+	return "sync-" + name
 }
 
 func Models(catalog shared.Catalog) (map[string]any, []string, error) {
@@ -47,14 +43,14 @@ func Models(catalog shared.Catalog) (map[string]any, []string, error) {
 			continue
 		}
 		id := codexProviderID(provider.Name)
-		if strings.TrimSpace(id) == "" {
+		if strings.TrimSpace(provider.Name) == "" {
 			return nil, nil, fmt.Errorf("empty Codex provider name")
 		}
 
 		if _, exists := entries[id]; exists {
 			return nil, nil, fmt.Errorf("duplicate Codex provider %q", id)
 		}
-		fields := map[string]any{"name": provider.Name, "base_url": provider.BaseURL, "wire_api": "responses"}
+		fields := map[string]any{"name": id, "base_url": provider.BaseURL, "wire_api": "responses"}
 		if key := envName(provider.APIKey); key != "" {
 			fields["env_key"] = key
 		} else if provider.APIKey != "" {

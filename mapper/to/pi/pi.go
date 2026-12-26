@@ -20,7 +20,7 @@ func Models(catalog shared.Catalog) (map[string]json.RawMessage, error) {
 		if p.API != "openai-completions" && p.API != "openai-responses" && p.API != "anthropic-messages" {
 			return nil, fmt.Errorf("provider %q has unsupported api %q", p.Name, p.API)
 		}
-		if _, exists := providers[p.Name]; exists {
+		if _, exists := providers["sync-"+p.Name]; exists {
 			return nil, fmt.Errorf("duplicate provider %q", p.Name)
 		}
 		for _, model := range p.Models {
@@ -41,7 +41,7 @@ func Models(catalog shared.Catalog) (map[string]json.RawMessage, error) {
 		if err != nil {
 			return nil, err
 		}
-		providers[p.Name] = payload
+		providers["sync-"+p.Name] = payload
 	}
 	return providers, nil
 }
