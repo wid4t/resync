@@ -181,8 +181,8 @@ func TestToAllMergesEveryDestination(t *testing.T) {
 	if err := run([]string{"--all"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(out.String(), "Synced") != 5 {
-		t.Fatalf("expected five destinations: %s", out.String())
+	if strings.Count(out.String(), "Synced") != 6 {
+		t.Fatalf("expected six synced destinations: %s", out.String())
 	}
 	for _, path := range []string{
 		filepath.Join(home, ".pi", "agent", "models.json"),
@@ -238,8 +238,8 @@ func TestToAllInitUsesEachDestinationInitBehavior(t *testing.T) {
 	if err := run([]string{"--all", "--init"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(out.String(), "Synced") != 5 {
-		t.Fatalf("expected five destinations: %s", out.String())
+	if strings.Count(out.String(), "Synced") != 6 {
+		t.Fatalf("expected six synced destinations: %s", out.String())
 	}
 	for _, check := range []struct {
 		path   string
@@ -300,7 +300,7 @@ func TestAutoImportsThenInitializesAllDestinations(t *testing.T) {
 	if err := run([]string{"auto", "--init"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 5 {
+	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 6 {
 		t.Fatalf("auto did not import before syncing all destinations including Crush: %s", out.String())
 	}
 	assertAutoCodex(t, codexPath, false)
@@ -400,7 +400,7 @@ func TestAutoMergesExistingDestinations(t *testing.T) {
 	assertAutoCodex(t, codexPath, true)
 	assertAutoMCPDisabled(t, home)
 	assertAutoMCPPreservesStatus(t, home)
-	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 5 {
+	if !strings.HasPrefix(out.String(), "Imported OpenCode models") || strings.Count(out.String(), "Synced") != 6 {
 		t.Fatalf("auto did not import before syncing all destinations: %s", out.String())
 	}
 	for _, path := range []string{piPath, agyPath, crushPath} {
@@ -462,7 +462,7 @@ func TestAutoReportsCrushFailureAfterOtherDestinations(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "crush: shared catalog has no Crush-compatible models") {
 		t.Fatalf("expected Crush-specific error, got %v", err)
 	}
-	if strings.Count(out.String(), "Synced") != 4 {
+	if strings.Count(out.String(), "Synced") != 5 {
 		t.Fatalf("other destinations were not attempted: %s", out.String())
 	}
 	data, err := os.ReadFile(crushPath)

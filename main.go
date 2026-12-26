@@ -19,12 +19,13 @@ import (
 	"resync/to/codex"
 	"resync/to/copilot"
 	"resync/to/crush"
+	"resync/to/omp"
 	"resync/to/opencode"
 	"resync/to/pi"
 	tozed "resync/to/zed"
 )
 
-var version = "v0.1.9"
+var version = "v0.1.10"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -91,6 +92,31 @@ func newRootCommand() (*cobra.Command, error) {
 	toPi.Flags().StringVar(&piMCPTarget, "pi-mcp", filepath.Join(home, ".pi", "agent", "mcp.json"), "Pi MCP file")
 	toPi.Flags().BoolVar(&piInit, "init", false, "replace Pi models and MCP servers instead of merging")
 	root.AddCommand(toPi)
+
+	var ompModels, ompMCPSource, ompModelsTarget, ompMCPTarget string
+	var ompInit bool
+	toOMP := &cobra.Command{
+		Use: "omp", Short: "Sync models and MCP servers to OMP", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if ompMCPSource == "" {
+				ompMCPSource = filepath.Join(filepath.Dir(ompModels), "mcp.json")
+			}
+			if err := omp.SyncModels(ompModels, ompModelsTarget, ompInit); err != nil {
+				return err
+			}
+			if err := omp.SyncMCP(ompMCPSource, ompMCPTarget, ompInit, preserveMCPStatus); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Synced models into", ompModelsTarget, "and MCP servers into", ompMCPTarget)
+			return warnMissingAPIKeys(ompModels, "OMP", cmd.ErrOrStderr())
+		},
+	}
+	toOMP.Flags().StringVar(&ompModels, "models", catalogPath, "shared model catalog file")
+	toOMP.Flags().StringVar(&ompMCPSource, "mcp", "", "shared MCP catalog (defaults beside models)")
+	toOMP.Flags().StringVar(&ompModelsTarget, "omp-models", filepath.Join(home, ".omp", "agent", "models.yml"), "OMP models file")
+	toOMP.Flags().StringVar(&ompMCPTarget, "omp-mcp", filepath.Join(home, ".omp", "agent", "mcp.json"), "OMP MCP file")
+	toOMP.Flags().BoolVar(&ompInit, "init", false, "replace OMP models and MCP servers instead of merging")
+	root.AddCommand(toOMP)
 
 	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
 	jsoncPath := filepath.Join(home, ".config", "opencode", "opencode.jsonc")
@@ -327,9 +353,9 @@ func newRootCommand() (*cobra.Command, error) {
 	root.Flags().BoolVar(&all, "all", false, "sync shared catalogs into all non-interactive destinations")
 	root.Flags().BoolVar(&allInit, "init", false, "use each destination's --init behavior with --all")
 	syncAll := func(cmd *cobra.Command, init bool) error {
-		piInit, openInit, targetZedInit, agyInit, crushInit, codexInit, copilotInit = init, init, init, init, init, init, init
+		piInit, ompInit, openInit, targetZedInit, agyInit, crushInit, codexInit, copilotInit = init, init, init, init, init, init, init, init
 		var failures []error
-		targets := []*cobra.Command{toPi, toOpenCode, toZed, toAgy, toCrush, toCodex, toCopilot}
+		targets := []*cobra.Command{toPi, toOMP, toOpenCode, toZed, toAgy, toCrush, toCodex, toCopilot}
 		for _, target := range targets {
 			if err := target.RunE(cmd, nil); err != nil {
 				failures = append(failures, fmt.Errorf("%s: %w", target.Name(), err))

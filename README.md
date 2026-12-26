@@ -2,7 +2,7 @@
 
 Configure your AI model providers and MCP servers in OpenCode, then use `resync` to share that setup with your other coding tools. Resync keeps two shared JSON catalogs and translates them into each tool's config format.
 
-This README describes the current source. Release `v0.1.8` does not include Copilot CLI sync or Codex in `resync --all`. To use those features, [build from source](#build-from-source).
+This README describes the current source. Release `v0.1.8` does not include OMP or Copilot CLI sync, or Codex in `resync --all`. To use those features, [build from source](#build-from-source).
 
 ## Configuration sync flow
 
@@ -16,6 +16,7 @@ flowchart LR
     shared --> batch
     shared -->|"`**resync claude**`"| claude["Claude Code (interactive)"]
     batch --> pi["Pi"]
+    batch --> omp["OMP"]
     batch --> opencode["OpenCode destination"]
     batch --> zed["Zed"]
     batch --> agy["Antigravity CLI (MCP only)"]
@@ -31,6 +32,7 @@ flowchart LR
 | Tool               | Standalone command | Model sync                 | MCP sync | In `auto` | In `--all` |
 | ------------------ | ------------------ | -------------------------- | -------- | --------- | ---------- |
 | Pi                 | `resync pi`        | Yes                        | Yes      | Yes       | Yes        |
+| OMP                | `resync omp`       | Yes                        | Yes      | Yes       | Yes        |
 | OpenCode           | `resync opencode`  | Yes                        | Yes      | Yes       | Yes        |
 | Zed                | `resync zed`       | Yes                        | Yes      | Yes       | Yes        |
 | Antigravity CLI    | `resync agy`       | No                         | Yes      | Yes       | Yes        |
@@ -58,7 +60,7 @@ Windows MSI and macOS PKG packages are currently unsigned; your OS may warn or b
 ## Get started
 
 1. Configure your providers and MCP servers in OpenCode. Resync reads `~/.config/opencode/opencode.json`, falling back to `opencode.jsonc` if the JSON file is absent. On Windows, `~` is your user profile (`%USERPROFILE%`).
-2. Run `resync auto`. It imports your setup into `~/.config/resync/models.json` and `~/.config/resync/mcp.json`, then merges compatible entries into the seven batch destinations. Existing MCP servers keep their enabled or disabled status. New servers start disabled.
+2. Run `resync auto`. It imports your setup into `~/.config/resync/models.json` and `~/.config/resync/mcp.json`, then merges compatible entries into the eight batch destinations. Existing MCP servers keep their enabled or disabled status. New servers start disabled.
 3. In each destination, enable only the MCP servers you want to use. If you use Claude Code, run `resync claude` separately to pick its models and sync MCP for the current project.
 
 Use `resync auto --init` only if you want to replace supported config sections rather than merge them. **Back up your destination configs first.** The exact sections vary by tool, and MCP servers written during `--init` start disabled.
@@ -72,12 +74,14 @@ These are alternatives, not steps to run in order. Commands that use existing ca
 | Command               | What it does                                                                                                                                                               |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `resync get`          | Imports compatible providers, models, and MCP servers from OpenCode into the shared catalogs. Does not change destination configs.                                         |
-| `resync --all`        | Merges the existing catalogs into all seven batch destinations without reimporting OpenCode. New and replaced MCP servers are written disabled.                            |
-| `resync --all --init` | Uses the existing catalogs to replace supported config sections across the seven batch destinations. MCP servers written by the sync start disabled.                       |
-| `resync auto`         | Imports OpenCode, then merges into the seven batch destinations. Matching MCP servers keep their current status; new servers start disabled.                               |
-| `resync auto --init`  | Imports OpenCode, then replaces supported config sections across the seven batch destinations. MCP servers written by the sync start disabled.                             |
+| `resync --all`        | Merges the existing catalogs into all eight batch destinations without reimporting OpenCode. New and replaced MCP servers are written disabled.                            |
+| `resync --all --init` | Uses the existing catalogs to replace supported config sections across the eight batch destinations. MCP servers written by the sync start disabled.                       |
+| `resync auto`         | Imports OpenCode, then merges into the eight batch destinations. Matching MCP servers keep their current status; new servers start disabled.                               |
+| `resync auto --init`  | Imports OpenCode, then replaces supported config sections across the eight batch destinations. MCP servers written by the sync start disabled.                             |
 | `resync pi`           | Merges compatible models and MCP servers from the existing catalogs into Pi only. Unrelated entries stay in place; new and replaced MCP servers are written disabled.      |
 | `resync pi --init`    | Replaces Pi's `models.json` and the `mcpServers` list in `mcp.json`. Other MCP settings stay in place. If there are no compatible MCP servers, `mcp.json` stays unchanged. |
+
+OMP stores providers in YAML at `~/.omp/agent/models.yml` and MCP servers in JSON at `~/.omp/agent/mcp.json`. Run `resync omp` to merge, or `resync omp --init` to replace supported entries.
 
 Back up destination configs before running any `--init` command.
 
